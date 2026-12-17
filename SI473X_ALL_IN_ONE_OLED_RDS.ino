@@ -821,7 +821,7 @@ void showFrequency() {
   char freqDisplay[10];
 
   if (band[bandIdx].bandType == FM_BAND_TYPE) {
-    convertToChar(currentFrequency, freqDisplay, 5, 3, ',');
+    convertToChar(currentFrequency, freqDisplay, 5, 3, '.');
     unit = (char *)"MHz";
   } else {
     unit = (char *)"kHz";
@@ -960,17 +960,9 @@ void showRSSI() {
   for (int i = 0; i < 8; i++)
     oled.print(i < bars ? '|' : '.');
 
-  if (currentMode == FM) {
-    oled.setCursor(18, 0);
-    oled.print("  ");
-    oled.setCursor(18, 0);
-    oled.invertOutput(true);
-    if (si4735.getCurrentPilot()) {
-      oled.invertOutput(true);
-      oled.print("s");
-    }
-    oled.invertOutput(false);
-  }
+  // In FM the top-right slot is used for the stereo indicator (see showAttenuation)
+  if (currentMode == FM)
+    showAttenuation();
 }
 
 /*
@@ -998,6 +990,9 @@ void showVolume() {
     oled.print(s);
   }
   oled.setFont(FONT6X8);
+  // The clear above covers x=30..101 and may clip the top-right area;
+  // redraw the top-right slot (stereo indicator in FM, AGC otherwise)
+  showAttenuation();
   volumeDisplayStarted = millis();
   volumeDisplayActive = true;
 }
@@ -1094,11 +1089,22 @@ void showBandwidth() {
    Shows AGCC and Attenuation
    Displayed in the top-right corner (4-character slot: x=104..127, y=0)
    so it is never overwritten by SM/AVC indicators on the left of line 1.
+   In FM mode AGC is not shown, so the top-right area (5 chars, x=98..127,
+   right after the "MHz" unit) is used for the inverted "S" stereo indicator.
 */
 void showAttenuation() {
-  oled.setCursor(104, 0);
-  oled.print("    ");
-  if (currentMode != FM) {
+  // Clear the top-right slot: 5 chars (x=98..127) in FM, 4 chars (x=104..127) otherwise
+  oled.setCursor(currentMode == FM ? 98 : 104, 0);
+  oled.print(currentMode == FM ? "     " : "    ");
+  if (currentMode == FM) {
+    if (si4735.getCurrentPilot()) {
+      // Single "S" with inverted background, right-aligned to the screen edge (x=122..127)
+      oled.setCursor(122, 0);
+      oled.invertOutput(true);
+      oled.print("S");
+      oled.invertOutput(false);
+    }
+  } else {
     // Right-align: "AGC" and "At0".."At9" use 3 chars (x=110), "At10".."At36" use 4 chars (x=104)
     oled.setCursor((agcIdx != 0 && agcNdx >= 10) ? 104 : 110, 0);
     oled.invertOutput(cmdAgcAtt);
@@ -1119,7 +1125,7 @@ void showAttenuation() {
 */
 void showSoftMute() {
   oled.setCursor(0, 1);
-  oled.print("     ");
+  oled.print("     ");  // keep 5 chars so the frequency at x>=30 is not touched
   if (currentMode != FM) {
     oled.setCursor(0, 1);
     oled.invertOutput(cmdSoftMute);
@@ -1515,9 +1521,9 @@ void formatStationFrequency(uint16_t freq, char *out) {
     return;
   }
   if (band[bandIdx].bandType == FM_BAND_TYPE) {
-    // MHz with one decimal, e.g. "105,7" (5 chars fit the big font cell)
+    // MHz with one decimal, e.g. "105.7" (5 chars fit the big font cell)
     char tmp[8];
-    convertToChar(freq, tmp, 5, 3, ',');
+    convertToChar(freq, tmp, 5, 3, '.');
     for (uint8_t i = 0; i < 5; i++)
       out[i] = tmp[i];
     out[5] = '\0';
