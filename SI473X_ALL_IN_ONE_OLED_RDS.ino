@@ -341,17 +341,17 @@ void setup() {
   oled.setFont(FONT6X8);
 
   // Splash - Change orit for your introduction text or remove the splash code.
-  oled.setCursor(40, 0);
-  oled.print("SI473X");
-  oled.setCursor(20, 1);
-  oled.print("Arduino Library");
-  delay(100);
-  oled.setCursor(15, 2);
-  oled.print("All in One Radio");
-  delay(100);
-  oled.setCursor(10, 3);
-  oled.print("V1.0.0-By RegexDV");
-  delay(1000);
+  // oled.setCursor(40, 0);
+  // oled.print("SI473X");
+  // oled.setCursor(20, 1);
+  // oled.print("Arduino Library");
+  // delay(100);
+  // oled.setCursor(15, 2);
+  // oled.print("All in One Radio");
+  // delay(100);
+  // oled.setCursor(10, 3);
+  // oled.print("V1.0.0-By RegexDV");
+  // delay(1000);
   // end Splash
 
   // If you want to reset the eeprom, keep the VOLUME_UP button pressed during statup
@@ -958,7 +958,7 @@ void showRSSI() {
 
   // RSSI: 4 делений
   oled.setCursor(50, 3);
-  oled.print("     ");
+  oled.print("    ");
   oled.setCursor(50, 3);
 
   for (int i = 0; i < 4; i++)
