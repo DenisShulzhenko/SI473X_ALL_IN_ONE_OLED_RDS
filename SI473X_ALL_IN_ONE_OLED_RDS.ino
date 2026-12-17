@@ -1767,8 +1767,8 @@ void loop() {
       toggleMute();
   }
   if (encoderButtonEvent == BUTTONEVENT_SHORTPRESS) {
-    if (cmdStep) {
-      // While editing a step, the encoder press is ignored (no switching to BFO adjustment)
+    if (cmdVolume || cmdAgcAtt || cmdStep || cmdBw || cmdBand || cmdSoftMute || cmdAvc) {
+      disableCommand(NULL, false, NULL);
     } else if (currentMode == LSB || currentMode == USB) {
       bfoOn = !bfoOn;
       if (bfoOn)

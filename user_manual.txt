@@ -54,7 +54,7 @@ To control the VFO and BFO, you can use the encoder push button on SSB mode. The
 
 ### SEEK COMMAND
 
-On FM or AM modes press the encoder push button.
+On FM or AM modes press the encoder push button to seek. If a parameter editing mode (band, SoftMute, AGC/attenuation, step, bandwidth, volume, or AVC) is active, a short press exits that mode without starting a seek.
 The direction of the seek up or seek down will  depend on the last rotating movement of the encoder, clockwise and counterclockwise respectively.
 
 ### SAVED STATIONS (PRESETS)
