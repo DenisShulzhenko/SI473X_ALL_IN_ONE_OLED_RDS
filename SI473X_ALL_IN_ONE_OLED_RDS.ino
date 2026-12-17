@@ -137,9 +137,16 @@ const uint16_t cmd_0x15_size = sizeof cmd_0x15;          // Array of lines where
 
 #define STORE_TIME 10000  // Time of inactivity to make the current receiver status writable (10s / 10000 milliseconds).
 
+// Saved radio stations (presets)
+#define STATIONS_PER_BAND 6              // 6 stations per band (menu grid 3 x 2)
+#define STATION_MENU_TIMEOUT 4000        // Menu closes after 4 s of inactivity
+#define EMPTY_STATION 0xFFFF             // Empty preset marker
+const int stationEepromAddress = 128;    // EEPROM area for saved stations (after receiver status data; 24 bands x 6 x 2 = 288 bytes)
+
 const uint8_t app_id = 43;  // Useful to check the EEPROM content before processing useful data
 const int eeprom_address = 0;
 long storeTime = millis();
+bool eepromValid = false;   // True when EEPROM already holds valid data for this app_id
 
 uint8_t currentMode = FM;
 uint8_t seekDirection = 1;
@@ -187,6 +194,11 @@ bool volumeDisplayActive = false;
 
 // Encoder control variables
 volatile int encoderCount = 0;
+
+// Saved stations menu state
+bool stationMenuActive = false;
+uint8_t stationMenuIdx = 0;
+unsigned long stationMenuTimer = 0;
 
 // Some variables to check the SI4735 status
 uint16_t currentFrequency;
@@ -345,6 +357,10 @@ void setup() {
   if (digitalRead(ENCODER_BUTTON) == LOW) {
     oled.clear();
     EEPROM.write(eeprom_address, 0);
+    // Clear saved stations
+    for (int a = stationEepromAddress; a < stationEepromAddress + (lastBand + 1) * STATIONS_PER_BAND * 2; a++)
+      EEPROM.update(a, 0xFF);
+    eepromValid = false;
     oled.setCursor(0, 0);
     oled.print("EEPROM RESETED");
     delay(2000);
@@ -651,11 +667,36 @@ void rotaryEncoder() {  // rotary encoder events
 }
 
 /*
+   Saved stations (presets) helpers.
+   Each band has STATIONS_PER_BAND frequency slots stored in EEPROM.
+   An empty slot is marked as EMPTY_STATION.
+*/
+int stationEepromAddr(uint8_t bandIndex, uint8_t slot) {
+  return stationEepromAddress + ((uint16_t)bandIndex * STATIONS_PER_BAND + slot) * 2;
+}
+
+uint16_t readSavedStation(uint8_t bandIndex, uint8_t slot) {
+  if (!eepromValid) return EMPTY_STATION;
+  int addr = stationEepromAddr(bandIndex, slot);
+  uint16_t freq = ((uint16_t)EEPROM.read(addr) << 8) | EEPROM.read(addr + 1);
+  if (freq == 0 || freq == EMPTY_STATION) return EMPTY_STATION;
+  if (freq < band[bandIndex].minimumFreq || freq > band[bandIndex].maximumFreq) return EMPTY_STATION;
+  return freq;
+}
+
+void writeSavedStation(uint8_t bandIndex, uint8_t slot, uint16_t freq) {
+  int addr = stationEepromAddr(bandIndex, slot);
+  EEPROM.update(addr, freq >> 8);
+  EEPROM.update(addr + 1, freq & 0xFF);
+}
+
+/*
    writes the conrrent receiver information into the eeprom.
    The EEPROM.update avoid write the same data in the same memory position. It will save unnecessary recording.
 */
 void saveAllReceiverInformation() {
   int addr_offset;
+  eepromValid = true;
   EEPROM.update(eeprom_address, app_id);                  // stores the app id;
   EEPROM.update(eeprom_address + 1, isMuted ? muteVolume : si4735.getVolume());  // stores the current Volume
   EEPROM.update(eeprom_address + 2, bandIdx);             // Stores the current band
@@ -686,6 +727,7 @@ void saveAllReceiverInformation() {
 void readAllReceiverInformation() {
   int addr_offset;
   int bwIdx;
+  eepromValid = true;
   volume = EEPROM.read(eeprom_address + 1);  // Gets the stored volume;
   muteVolume = volume;
   bandIdx = EEPROM.read(eeprom_address + 2);
@@ -1463,6 +1505,89 @@ void doBandwidth(uint8_t v) {
   showBandwidth();
 }
 
+/*
+   Saved stations menu
+*/
+void formatStationFrequency(uint16_t freq, char *out) {
+  if (freq == EMPTY_STATION) {
+    out[0] = '-'; out[1] = '-'; out[2] = '-'; out[3] = '-'; out[4] = '-';
+    out[5] = '\0';
+    return;
+  }
+  if (band[bandIdx].bandType == FM_BAND_TYPE) {
+    // MHz with one decimal, e.g. "105,7" (5 chars fit the big font cell)
+    char tmp[8];
+    convertToChar(freq, tmp, 5, 3, ',');
+    for (uint8_t i = 0; i < 5; i++)
+      out[i] = tmp[i];
+    out[5] = '\0';
+  } else {
+    // kHz integer, e.g. "  810" or "19000"
+    convertToChar(freq, out, 5, 0, '.');
+  }
+}
+
+void drawStationCell(uint8_t idx) {
+  char txt[8];
+  uint8_t col = idx % 3;
+  uint8_t row = idx / 3;
+  formatStationFrequency(readSavedStation(bandIdx, idx), txt);
+  oled.setFont(FONT8X16ATARI);
+  oled.setCursor(col * 44, row * 2);
+  oled.invertOutput(idx == stationMenuIdx);
+  oled.print(txt);
+  oled.invertOutput(false);
+  oled.setFont(FONT6X8);
+}
+
+void showStationMenu() {
+  oled.clear();
+  for (uint8_t i = 0; i < STATIONS_PER_BAND; i++)
+    drawStationCell(i);
+}
+
+void enterStationMenu() {
+  disableCommand(NULL, false, NULL);
+  encoderCount = 0;
+  stationMenuIdx = 0;
+  stationMenuActive = true;
+  stationMenuTimer = millis();
+  showStationMenu();
+}
+
+void saveCurrentStation() {
+  writeSavedStation(bandIdx, stationMenuIdx, currentFrequency);
+  saveAllReceiverInformation();  // Also stores app_id if EEPROM was empty/reset
+  drawStationCell(stationMenuIdx);
+  stationMenuTimer = millis();
+}
+
+void selectStationPreset(uint8_t idx) {
+  uint16_t freq = readSavedStation(bandIdx, idx);
+  if (freq == EMPTY_STATION) {
+    stationMenuTimer = millis();  // Nothing stored in this cell
+    return;
+  }
+  stationMenuActive = false;
+  encoderCount = 0;
+  band[bandIdx].currentFreq = freq;
+  oled.clear();
+  useBand();
+  showBatt();
+  elapsedRSSI = millis();
+  countRSSI = 0;
+}
+
+void closeStationMenu() {
+  stationMenuActive = false;
+  encoderCount = 0;
+  oled.clear();
+  showStatus();
+  showBatt();
+  elapsedRSSI = millis();
+  countRSSI = 0;
+}
+
 /**
    disble command buttons and keep the current status of the last command button pressed
 */
@@ -1508,6 +1633,56 @@ void loop() {
   btn_Encoder.checkEvent(buttonEvent);
   return;
 #endif
+  // Encoder push button event (short/long press)
+  uint8_t encoderButtonEvent = btn_Encoder.checkEvent(buttonEvent);
+
+  // Saved stations menu
+  if (stationMenuActive) {
+    // Poll and ignore the other buttons while the menu is open
+    btn_Bandwidth.checkEvent(buttonEvent);
+    btn_BandUp.checkEvent(buttonEvent);
+    btn_BandDn.checkEvent(buttonEvent);
+    btn_VolumeUp.checkEvent(buttonEvent);
+    btn_VolumeDn.checkEvent(buttonEvent);
+    btn_AGC.checkEvent(buttonEvent);
+    btn_Step.checkEvent(buttonEvent);
+    btn_Mode.checkEvent(buttonEvent);
+
+    if (encoderButtonEvent == BUTTONEVENT_FIRSTLONGPRESS) {
+      // Long press overwrites the selected slot with the current frequency
+      saveCurrentStation();
+    } else if (encoderButtonEvent == BUTTONEVENT_SHORTPRESS) {
+      // Short press selects the station (tunes to it); empty slot is ignored
+      selectStationPreset(stationMenuIdx);
+    }
+
+    if (stationMenuActive && encoderCount != 0) {
+      // Rotate encoder to move selection around the 3 x 2 grid
+      uint8_t prevIdx = stationMenuIdx;
+      if (encoderCount > 0)
+        stationMenuIdx = (stationMenuIdx + 1) % STATIONS_PER_BAND;
+      else
+        stationMenuIdx = (stationMenuIdx + STATIONS_PER_BAND - 1) % STATIONS_PER_BAND;
+      encoderCount = 0;
+      drawStationCell(prevIdx);
+      drawStationCell(stationMenuIdx);
+      stationMenuTimer = millis();
+    }
+
+    if (stationMenuActive && (millis() - stationMenuTimer) >= STATION_MENU_TIMEOUT) {
+      closeStationMenu();
+    }
+    delay(10);
+    return;
+  }
+
+  // Long press on the encoder opens the saved stations menu
+  if (encoderButtonEvent == BUTTONEVENT_FIRSTLONGPRESS) {
+    enterStationMenu();
+    delay(10);
+    return;
+  }
+
   // Check if the encoder has moved.
   if (encoderCount != 0) {
     if (cmdVolume)
@@ -1585,7 +1760,7 @@ void loop() {
     else
       toggleMute();
   }
-  if (BUTTONEVENT_SHORTPRESS == btn_Encoder.checkEvent(buttonEvent)) {
+  if (encoderButtonEvent == BUTTONEVENT_SHORTPRESS) {
     if (cmdStep) {
       // While editing a step, the encoder press is ignored (no switching to BFO adjustment)
     } else if (currentMode == LSB || currentMode == USB) {
