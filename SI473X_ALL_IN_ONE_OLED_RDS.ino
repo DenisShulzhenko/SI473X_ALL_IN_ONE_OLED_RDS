@@ -315,6 +315,7 @@ const int lastBand = (sizeof band / sizeof(Band)) - 1;
 int bandIdx = 1;
 
 uint8_t rssi = 0;
+uint8_t snr = 0;
 uint8_t stereo = 1;
 uint8_t volume = DEFAULT_VOLUME;
 
@@ -951,16 +952,25 @@ void showBandDesc() {
    Shows RSSI status
 */
 void showRSSI() {
-  int bars = (rssi / 16) + 1;
-  if (bars > 8)
-    bars = 8;
-  oled.setCursor(44, 3);
-  oled.print("          ");
+  int bars = (rssi / 26) + 1;
+  if (bars > 4)
+    bars = 4;
+
+  // RSSI: 4 делений
   oled.setCursor(50, 3);
-  for (int i = 0; i < 8; i++)
+  oled.print("     ");
+  oled.setCursor(50, 3);
+
+  for (int i = 0; i < 4; i++)
     oled.print(i < bars ? '|' : '.');
 
-  // In FM the top-right slot is used for the stereo indicator (see showAttenuation)
+  // SNR: значение в dB
+  oled.setCursor(80, 3);
+  oled.print("    ");
+  oled.setCursor(80, 3);
+  oled.print(snr);
+  oled.print("dB");
+
   if (currentMode == FM)
     showAttenuation();
 }
@@ -1846,11 +1856,17 @@ void loop() {
   }
 
   // Show RSSI status only if this condition has changed
-  if ((millis() - elapsedRSSI) > MIN_ELAPSED_RSSI_TIME * 9) {
+  if ((millis() - elapsedRSSI) > MIN_ELAPSED_RSSI_TIME * 9)
+  {
     si4735.getCurrentReceivedSignalQuality();
-    int aux = si4735.getCurrentRSSI();
-    if (rssi != aux) {
-      rssi = aux;
+
+    uint8_t newRssi = si4735.getCurrentRSSI();
+    uint8_t newSnr = si4735.getCurrentSNR();
+
+    if (rssi != newRssi || snr != newSnr)
+    {
+      rssi = newRssi;
+      snr = newSnr;
       showRSSI();
     }
 
