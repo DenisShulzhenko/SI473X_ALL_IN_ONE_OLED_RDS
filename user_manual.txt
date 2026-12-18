@@ -1,67 +1,80 @@
-# User Manual 
+# Руководство пользователя ATS-20+
 
-The functions of the ATS-20 and ATS-20+ buttons have been changed in order to allow the device to provide more features. Therefore, some buttons may offer more than one function. Please read carefully the commands available on the receiver implemented by this firmware.
+Управление приёмником построено на одном энкодере и кнопках с коротким и длинным нажатием. Активный параметр подсвечивается инверсией на экране. Вращение энкодера по умолчанию перестраивает частоту; при быстром вращении шаг автоматически увеличивается в 10 раз.
 
+## ОСНОВНЫЕ КОМАНДЫ
 
-## COMMANDS
+### Громкость и Mute
+- Короткое нажатие VOL+ включает режим громкости; вращение энкодера меняет громкость, повторное нажатие VOL+ / VOL- или VOL+ / VOL- в этом режиме меняют громкость на ±1. Режим выключается сам через несколько секунд или при нажатии другой функциональной кнопки.
+- Вне режима громкости VOL- переключает Mute/Unmute.
+- Длинное нажатие VOL+ / VOL- быстро увеличивает / уменьшает громкость.
 
-Follow the instruction to operate with the receiver. 
+### Выбор диапазона
+- Короткое нажатие BAND+ включает режим выбора диапазона энкодером; повторное нажатие выключает.
+- Длинное нажатие BAND+ / BAND- быстро перебирает диапазоны вперёд / назад.
+- BAND- коротким нажатием (не в FM) включает регулировку SoftMute энкодером.
 
-###  DEALING WITH AUDIO VOLUME and Automatic Volume Control (AVC)
+### AGC / Attenuation
+- Вне FM короткое нажатие AGC включает регулировку AGC/Attenuation энкодером; повторное нажатие или пауза выключает.
+- Длинное нажатие AGC перебирает значения до края, следующее удержание — в обратную сторону.
 
-Press the __VOL+__ push button quickly and rotate the  encoder. Press the button again to disable the command or wait for 4s. If you keep this button pressed the volume audio will increase faster.
+### Полоса пропускания (BW)
+- Короткое нажатие BW включает выбор полосы энкодером; повторное нажатие выключает.
+- Длинное нажатие BW перебирает полосы до края, следующее удержание — в обратную сторону.
 
-Press the __VOL-__ push button quickly and rotate the encoder to increase or decrease the Automatic Volume Control parameter. This function can improve the Audio Quality.  If you keep this button pressed the volume audio will decrease faster.
+### Шаг настройки (STEP)
+- В AM/SSB короткое нажатие STEP включает выбор шага частоты энкодером.
+- В SSB повторное нажатие STEP переключает на выбор шага BFO (10/25 Гц), ещё одно — выключает режим.
+- Длинное нажатие STEP быстро перебирает шаг частоты.
 
+### Режимы FM / AM / LSB / USB
+- Короткое нажатие MODE в AM/SSB переключает режим: AM → LSB → USB → AM. В FM не действует.
+- Длинное нажатие MODE открывает меню настроек.
 
-### SELECTING THE BAND and SoftMute Index
+### Поиск станций (seek)
+- В FM/AM короткое нажатие кнопки энкодера запускает поиск станции (seek). Направление зависит от последнего вращения энкодера (по часовой — вверх, против — вниз).
+- Если активен режим редактирования параметра, короткое нажатие просто выходит из него.
 
-Press the __BAND+__ push button quickly and rotate the  encoder. Press the button again to disable the command or wait for 4s; Keep this button pressed to go to the next band faster.
+### BFO в SSB
+- В SSB короткое нажатие кнопки энкодера включает/выключает регулировку BFO энкодером (метка BFO: подсвечивается).
+- Шаг BFO 10/25 Гц переключается кнопкой STEP.
 
-Press the __BAND-__ push button quickly and rotate the encoder to increase or decrease the Soft Mute Index  parameter. This function improves the behavior of the station selection process.  Keep this button pressed the go to  the previous  band faster.
+### Кнопка «назад» (A/B)
+- Двойное короткое нажатие кнопки энкодера возвращает к предыдущему диапазону, частоте, режиму и BFO. Повторное двойное нажатие возвращает обратно (состояния меняются местами).
+- Если нажатие одиночное, его действие выполняется с задержкой 280 мс, чтобы успеть распознать двойное нажатие.
 
+### Сохранённые станции (пресеты)
+- Длинное нажатие кнопки энкодера открывает меню из 6 ячеек (3×2) для текущего диапазона.
+- Вращение энкодера перемещает выбор по ячейкам (выбранная инвертируется).
+- Короткое нажатие настраивает на выбранную станцию и закрывает меню (пустая ячейка игнорируется). Вместе с частотой восстанавливается режим приёма (AM/SSB: LSB или USB) и BFO.
+- Длинное нажатие записывает текущую частоту, режим приёма (SSB вкл./выкл. и боковую полосу LSB/USB) и BFO в выбранную ячейку и сохраняет в EEPROM.
+- Меню закрывается автоматически через 4 секунды бездействия.
+- На каждый диапазон хранится 6 станций; для FM частота показывается в МГц с одним знаком после запятой, для остальных — в кГц.
 
-### DEALING WITH AGC (Automatic Gain Control) AND ATTENUATION
+## МЕНЮ НАСТРОЕК (длинное нажатие MODE)
 
-Press the __AGC__ push button and rotate the  encoder. Press the button again to disable the command or wait for 4s;
+Вращение энкодера перемещает курсор по пунктам. Короткое нажатие кнопки энкодера открывает пункт:
+- для редактируемых параметров строка инвертируется, вращение меняет значение, повторное нажатие — выход из редактирования;
+- пункты SCAN BAND, SCAN PRESET, LOCK и EXIT срабатывают сразу.
 
-### DEALING WITH AVC (Automatic Volume Control) 
+Пункты меню:
+- SQL — программный шумоподавитель (сквелч) по RSSI с гистерезисом; порог 0…40 (0 = выкл.).
+- SCAN BAND — автоматический поиск станций в текущем диапазоне (включая SSB). Звук на время сканирования отключается; остановка на станции с RSSI выше порога SQL (или 25, если SQL выкл.). При неудаче возвращается исходная частота. Скан прерывается любой кнопкой или вращением энкодера. По завершении выводятся FOUND / NO SIG.
+- SCAN PRESET — поочерёдное прослушивание сохранённых станций текущего диапазона (5 с на ячейку). По завершении возврат к исходной частоте и сообщение SCANEND; если сохранённых станций нет — NO PRE.
+- SLEEP — таймер сна: 15/30/45/60/90/120 мин (или OFF). По истечении времени приёмник полностью выключается (радио, OLED, ATmega328P в режиме power-down) и просыпается от любой кнопки или энкодера.
+- BRIGHT — яркость/контраст OLED (8 уровней).
+- DIM — автоматическое затемнение экрана через 10/30/60 с бездействия (или OFF).
+- AVC — максимальное усиление AVC для AM/SSB (12…90).
+- FM — режим FM: AUTO / STEREO / MONO.
+- METER — вид S-метра: BARS (полоски) или S-UNIT (S1…S9, S9+дБ).
+- BATTERY — показать процент заряда и напряжение батареи (например, 87% 3.9V).
+- LOCK — заблокировать все кнопки и энкодер. Короткое нажатие кнопки энкодера показывает LOCKED. Для снятия блокировки удерживайте MODE.
+- EXIT — закрыть меню.
 
-Press the __VOL-__ push button quickly and rotate the encoder to increase or decrease the Automatic Volume Control parameter. This function can improve the Audio Quality.
+Меню также закрывается длинным нажатием MODE или через 20 секунд бездействия; настройки сохраняются в EEPROM.
 
-###  DEALING WITH SOFTMUTE AND ATTENUATION
+## ИНДИКАТОР БАТАРЕИ
+Заряд измеряется через вход A1 (analogRead(A1)) и показывается справа в нижней строке в процентах (0…100%) по нелинейной таблице для Li-Ion. Обновляется при старте и раз в минуту. При заряде ≤10% выводится предупреждение LOW BAT.
 
-Press the push button labeled __"BAND-"__ and rotate the  encoder. Press the button again to disable the command or wait for 4s. This button was used to control the band switch. Due to the new interface, this button has lost its original function. 
-
-
-### SELECTING BANDWIDTH
-
-Press the __BW__  push button and rotate the  encoder. Press the button again to disable the command or wait for 4s;
-
-### SWITCHING THE STEP FREQUENCY
-
-Press the __STEP__  push button and rotate the  encoder. Press the button again to disable the command or wait for 4s;
-It you are using SSB and BFO is enabled, this button will change the BFO frequency step (10 or 25 Hz).  
-
-
-### SWITCHING THE MODE AM, LSB AND USB
-
-On AM mode press __MODE__ push button to switch to LSB mode; press MODE push button again to switch to USB mode; and finally press MODE push button again to switch AM mode.
-
-### VFO/BFO Switch
-
-To control the VFO and BFO, you can use the encoder push button on SSB mode. The display will show you if you are using VFO or BFO.
-
-### SEEK COMMAND
-
-On FM or AM modes press the encoder push button to seek. If a parameter editing mode (band, SoftMute, AGC/attenuation, step, bandwidth, volume, or AVC) is active, a short press exits that mode without starting a seek.
-The direction of the seek up or seek down will  depend on the last rotating movement of the encoder, clockwise and counterclockwise respectively.
-
-### SAVED STATIONS (PRESETS)
-
-Keep the encoder push button pressed (long press) to open the saved stations menu for the current band. The menu contains 6 cells arranged in 3 columns and 2 rows. Rotate the encoder to move the selection between cells; the selected cell is highlighted (inverted). A short press tunes to the selected station and closes the menu; an empty cell is ignored. A long press on the encoder overwrites the selected cell with the current frequency and stores it in EEPROM. The menu closes automatically after 4 seconds of inactivity. Each band has its own 6 saved stations; resetting EEPROM clears them.
-
-### RESET EEPROM
-
-__Turn your receiver on with the encoder push button pressed__.    
-
+## СБРОС EEPROM
+Включите приёмник, удерживая нажатой кнопку энкодера, — на экране появится EEPROM RESETED. Сброс обязателен после обновления прошивки (изменён app_id = 45 и раскладка EEPROM: настройки хранятся отдельно для каждого диапазона, а в сохранённых станциях хранится режим SSB и BFO) и после изменения таблицы band[]. Сброс также очищает все сохранённые станции.

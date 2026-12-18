@@ -86,12 +86,189 @@
 
 #include <SI4735.h>
 #include <EEPROM.h>
-#include <Tiny4kOLED.h>
-#include <font8x16atari.h>  // Please, install the TinyOLED-Fonts library
+#include <avr/sleep.h>
+#include <avr/interrupt.h>
 #include "Rotary.h"
 #include "SimpleButton.h"
 
 #include <patch_ssb_compressed.h>  // Compressed SSB patch version (saving almost 1KB)
+
+// Minimal SSD1306 128x32 I2C driver (compact replacement for Tiny4kOLED).
+#define OLED_ADDR 0x3C
+#define FONT6X8 0
+#define FONT8X16CAPS 1
+
+const uint8_t oledFont[] PROGMEM = {  // 5x7 glyphs, ASCII 32..95
+  0x00, 0x00, 0x00, 0x00, 0x00, // 32
+  0x00, 0x00, 0x2f, 0x00, 0x00, // 33
+  0x00, 0x07, 0x00, 0x07, 0x00, // 34
+  0x14, 0x7f, 0x14, 0x7f, 0x14, // 35
+  0x24, 0x2a, 0x7f, 0x2a, 0x12, // 36
+  0x23, 0x13, 0x08, 0x64, 0x62, // 37
+  0x36, 0x49, 0x55, 0x22, 0x50, // 38
+  0x00, 0x05, 0x03, 0x00, 0x00, // 39
+  0x00, 0x1c, 0x22, 0x41, 0x00, // 40
+  0x00, 0x41, 0x22, 0x1c, 0x00, // 41
+  0x14, 0x08, 0x3E, 0x08, 0x14, // 42
+  0x08, 0x08, 0x3E, 0x08, 0x08, // 43
+  0x00, 0x00, 0xA0, 0x60, 0x00, // 44
+  0x08, 0x08, 0x08, 0x08, 0x08, // 45
+  0x00, 0x60, 0x60, 0x00, 0x00, // 46
+  0x20, 0x10, 0x08, 0x04, 0x02, // 47
+  0x3E, 0x51, 0x49, 0x45, 0x3E, // 48
+  0x00, 0x42, 0x7F, 0x40, 0x00, // 49
+  0x42, 0x61, 0x51, 0x49, 0x46, // 50
+  0x21, 0x41, 0x45, 0x4B, 0x31, // 51
+  0x18, 0x14, 0x12, 0x7F, 0x10, // 52
+  0x27, 0x45, 0x45, 0x45, 0x39, // 53
+  0x3C, 0x4A, 0x49, 0x49, 0x30, // 54
+  0x01, 0x71, 0x09, 0x05, 0x03, // 55
+  0x36, 0x49, 0x49, 0x49, 0x36, // 56
+  0x06, 0x49, 0x49, 0x29, 0x1E, // 57
+  0x00, 0x36, 0x36, 0x00, 0x00, // 58
+  0x00, 0x56, 0x36, 0x00, 0x00, // 59
+  0x08, 0x14, 0x22, 0x41, 0x00, // 60
+  0x14, 0x14, 0x14, 0x14, 0x14, // 61
+  0x00, 0x41, 0x22, 0x14, 0x08, // 62
+  0x02, 0x01, 0x51, 0x09, 0x06, // 63
+  0x32, 0x49, 0x59, 0x51, 0x3E, // 64
+  0x7C, 0x12, 0x11, 0x12, 0x7C, // 65
+  0x7F, 0x49, 0x49, 0x49, 0x36, // 66
+  0x3E, 0x41, 0x41, 0x41, 0x22, // 67
+  0x7F, 0x41, 0x41, 0x22, 0x1C, // 68
+  0x7F, 0x49, 0x49, 0x49, 0x41, // 69
+  0x7F, 0x09, 0x09, 0x09, 0x01, // 70
+  0x3E, 0x41, 0x49, 0x49, 0x7A, // 71
+  0x7F, 0x08, 0x08, 0x08, 0x7F, // 72
+  0x00, 0x41, 0x7F, 0x41, 0x00, // 73
+  0x20, 0x40, 0x41, 0x3F, 0x01, // 74
+  0x7F, 0x08, 0x14, 0x22, 0x41, // 75
+  0x7F, 0x40, 0x40, 0x40, 0x40, // 76
+  0x7F, 0x02, 0x0C, 0x02, 0x7F, // 77
+  0x7F, 0x04, 0x08, 0x10, 0x7F, // 78
+  0x3E, 0x41, 0x41, 0x41, 0x3E, // 79
+  0x7F, 0x09, 0x09, 0x09, 0x06, // 80
+  0x3E, 0x41, 0x51, 0x21, 0x5E, // 81
+  0x7F, 0x09, 0x19, 0x29, 0x46, // 82
+  0x46, 0x49, 0x49, 0x49, 0x31, // 83
+  0x01, 0x01, 0x7F, 0x01, 0x01, // 84
+  0x3F, 0x40, 0x40, 0x40, 0x3F, // 85
+  0x1F, 0x20, 0x40, 0x20, 0x1F, // 86
+  0x3F, 0x40, 0x38, 0x40, 0x3F, // 87
+  0x63, 0x14, 0x08, 0x14, 0x63, // 88
+  0x07, 0x08, 0x70, 0x08, 0x07, // 89
+  0x61, 0x51, 0x49, 0x45, 0x43, // 90
+  0x00, 0x7F, 0x41, 0x41, 0x00, // 91
+  0x02, 0x04, 0x08, 0x10, 0x20, // 92
+  0x00, 0x41, 0x41, 0x7F, 0x00, // 93
+  0x04, 0x02, 0x01, 0x02, 0x04, // 94
+  0x40, 0x40, 0x40, 0x40, 0x40  // 95
+};
+
+const uint8_t oledSpread[16] PROGMEM = {
+  0x00, 0x03, 0x0C, 0x0F, 0x30, 0x33, 0x3C, 0x3F,
+  0xC0, 0xC3, 0xCC, 0xCF, 0xF0, 0xF3, 0xFC, 0xFF
+};
+
+struct OLED {
+  uint8_t x, y;
+  bool big, inv;
+
+  __attribute__((noinline)) void cmd(uint8_t c) {
+    Wire.beginTransmission(OLED_ADDR);
+    Wire.write(0x00);
+    Wire.write(c);
+    Wire.endTransmission();
+  }
+  __attribute__((noinline)) void cmd2(uint8_t a, uint8_t b) {
+    Wire.beginTransmission(OLED_ADDR);
+    Wire.write(0x00);
+    Wire.write(a);
+    Wire.write(b);
+    Wire.endTransmission();
+  }
+  __attribute__((noinline)) void pos(uint8_t px, uint8_t py) {
+    Wire.beginTransmission(OLED_ADDR);
+    Wire.write(0x00);
+    Wire.write(0xB0 | py);
+    Wire.write(0x10 | (px >> 4));
+    Wire.write(px & 0x0F);
+    Wire.endTransmission();
+  }
+  __attribute__((noinline)) void begin() {
+    Wire.begin();
+    cmd(0xC8); cmd(0xA1); cmd2(0xA8, 0x1F); cmd2(0xDA, 0x02); cmd2(0x8D, 0x14);
+  }
+  void on() { cmd(0xAF); }
+  void off() { cmd(0xAE); }
+  __attribute__((noinline)) void setContrast(uint8_t c) { cmd2(0x81, c); }
+  __attribute__((noinline)) void setCursor(uint8_t cx, uint8_t cy) { x = cx; y = cy; }
+  __attribute__((noinline)) void setFont(uint8_t f) { big = f; }
+  __attribute__((noinline)) void invertOutput(bool i) { inv = i; }
+  __attribute__((noinline)) void fill(uint8_t px, uint8_t py, uint8_t w) {
+    pos(px, py);
+    while (w) {
+      uint8_t k = w > 31 ? 31 : w;
+      Wire.beginTransmission(OLED_ADDR);
+      Wire.write(0x40);
+      for (uint8_t i = 0; i < k; i++) Wire.write(0);
+      Wire.endTransmission();
+      w -= k;
+    }
+  }
+  __attribute__((noinline)) void clear() {
+    for (uint8_t p = 0; p < 4; p++) fill(0, p, 128);
+    x = 0; y = 0;
+  }
+  __attribute__((noinline)) void clearRange(uint8_t cx, uint8_t w) {
+    fill(cx, y, w);
+    if (big) fill(cx, y + 1, w);
+  }
+  __attribute__((noinline)) void clearToEOL() { clearRange(x, 128 - x); }
+  __attribute__((noinline)) void put(uint8_t c) {
+    if (c >= 'a' && c <= 'z') c -= 32;
+    if (c < 32 || c > 95) c = ' ';
+    uint8_t w = big ? 12 : 6;
+    if (x + w > 128) return;
+    const uint8_t *g = oledFont + (uint16_t)(c - 32) * 5;
+    uint8_t pages = big ? 2 : 1;
+    uint8_t o = inv ? 0xFF : 0x00;
+    for (uint8_t p = 0; p < pages; p++) {
+      pos(x, y + p);
+      Wire.beginTransmission(OLED_ADDR);
+      Wire.write(0x40);
+      for (uint8_t k = 0; k < 5; k++) {
+        uint8_t b = pgm_read_byte(g + k);
+        if (big) b = pgm_read_byte(&oledSpread[p ? (b >> 4) : (b & 15)]);
+        b ^= o;
+        Wire.write(b);
+        if (big) Wire.write(b);
+      }
+      Wire.write(o);
+      if (big) Wire.write(o);
+      Wire.endTransmission();
+    }
+    x += w;
+  }
+  __attribute__((noinline)) void print(char c) { put((uint8_t)c); }
+  __attribute__((noinline)) void print(const char *s) { while (*s) put((uint8_t)*s++); }
+  __attribute__((noinline)) void print(const __FlashStringHelper *s) {
+    PGM_P p = (PGM_P)s;
+    char c;
+    while ((c = pgm_read_byte(p++))) put((uint8_t)c);
+  }
+  __attribute__((noinline)) void printNum(unsigned int u, bool neg) {
+    char b[7];
+    char *p = b + 6;
+    *p = 0;
+    do { *--p = '0' + u % 10; u /= 10; } while (u);
+    if (neg) *--p = '-';
+    while (*p) put((uint8_t)*p++);
+  }
+  void print(int v) { printNum(v < 0 ? -v : v, v < 0); }
+  void print(unsigned int v) { printNum(v, false); }
+};
+OLED oled;
 
 const uint16_t size_content = sizeof ssb_patch_content;  // See ssb_patch_content.h
 const uint16_t cmd_0x15_size = sizeof cmd_0x15;          // Array of lines where the 0x15 command occurs in the patch content.
@@ -141,13 +318,91 @@ const uint16_t cmd_0x15_size = sizeof cmd_0x15;          // Array of lines where
 // Saved radio stations (presets)
 #define STATIONS_PER_BAND 6              // 6 stations per band (menu grid 3 x 2)
 #define STATION_MENU_TIMEOUT 4000        // Menu closes after 4 s of inactivity
+#define STATION_RECORD_SIZE 5            // Saved station record: freq(2) + mode(1) + BFO(2)
 #define EMPTY_STATION 0xFFFF             // Empty preset marker
-const int stationEepromAddress = 128;    // EEPROM area for saved stations (after receiver status data; 24 bands x 6 x 2 = 288 bytes)
+const int stationEepromAddress = 256;    // EEPROM area for saved stations (after receiver status data; 24 bands x 6 x 5 = 720 bytes)
 
-const uint8_t app_id = 43;  // Useful to check the EEPROM content before processing useful data
+const uint8_t app_id = 45;  // Useful to check the EEPROM content before processing useful data
 const int eeprom_address = 0;
-long storeTime = millis();
+unsigned long storeTime = 0;
 bool eepromValid = false;   // True when EEPROM already holds valid data for this app_id
+
+// --- Extended features ---
+#define MENU_TIMEOUT 20000UL
+#define DIM_CONTRAST 4
+#define DOUBLE_CLICK_MS 280
+#define TUNE_ACCEL_MS 40
+#define BATT_UPDATE_MS 60000UL
+#define LOW_BATT_PCT 10
+#define SCAN_DWELL_MS 75
+#define PRESET_SCAN_DWELL_MS 5000UL
+#define DEFAULT_SCAN_RSSI 25
+
+#define MENU_SQL 0
+#define MENU_SCAN 1
+#define MENU_PSCAN 2
+#define MENU_SLEEP 3
+#define MENU_BRIGHT 4
+#define MENU_DIM 5
+#define MENU_AVC 6
+#define MENU_FM 7
+#define MENU_METER 8
+#define MENU_BAT 9
+#define MENU_LOCK 10
+#define MENU_EXIT 11
+#define MENU_COUNT 12
+
+const uint8_t sleepMinutesTab[] = { 0, 15, 30, 45, 60, 90, 120 };
+const uint32_t sleepMsTab[] = { 0, 900000UL, 1800000UL, 2700000UL, 3600000UL, 5400000UL, 7200000UL };
+const uint8_t dimTimeoutTab[] = { 0, 10, 30, 60 };  // seconds
+const uint16_t dimTimeoutMs[] = { 0, 10000, 30000, 60000 };
+const uint8_t battPctTab[] = { 0, 1, 2, 2, 3, 4, 5, 7, 10, 20, 36, 50, 60, 70, 78, 84, 90, 95, 100 };
+
+uint8_t sqlIdx = 0;          // 0 = off, threshold = sqlIdx * 2
+uint8_t sqlThreshold = 0;
+bool sqlMuted = false;
+uint8_t sleepIdx = 0;
+bool sleepActive = false;
+unsigned long sleepEndTime = 0;
+uint8_t brightnessIdx = 3;   // 0..7
+uint8_t brightVal = 123;
+uint8_t dimIdx = 0;          // 0 = off, 1 = 10 s, 2 = 30 s, 3 = 60 s
+uint8_t fmStereoMode = 0;    // 0 = auto, 1 = stereo, 2 = mono
+uint8_t smeterMode = 0;      // 0 = bars, 1 = S-units
+bool keyLocked = false;
+unsigned long lastActivity = 0;
+bool screenDimmed = false;
+uint8_t battPercent = 0;
+uint16_t battAdc = 0;
+
+bool menuActive = false;
+bool menuEdit = false;
+uint8_t menuIdx = 0;
+uint8_t menuTop = 0;
+unsigned long menuTimer = 0;
+
+// Back (A/B) and double-click handling
+bool backValid = false;
+typedef struct {
+  uint8_t band;
+  uint8_t mode;
+  uint16_t freq;
+  int16_t bfo;
+} BackState;
+BackState backSt;
+bool pendingClick = false;
+unsigned long pendingClickMs = 0;
+unsigned long lastEncTick = 0;
+uint8_t fastTicks = 0;
+
+// RDS state
+uint8_t rdsView = 0;  // 0 = station name, 1 = radiotext, 2 = clock
+bool rdsClockValid = false;
+uint16_t rdsClockMinute = 0;
+unsigned long rdsClockSet = 0;
+unsigned long delayClock = 0;
+uint16_t rdsFreq = 0;
+bool lowBattWarned = false;
 
 uint8_t currentMode = FM;
 uint8_t seekDirection = 1;
@@ -164,9 +419,8 @@ bool stepBfo = false;      // if true (when cmdStep is active), the encoder cont
 bool cmdBw = false;        // if true, the encoder will control the bandwidth
 bool cmdBand = false;      // if true, the encoder will control the band
 bool cmdSoftMute = false;  // if true, the encoder will control the Soft Mute attenuation
-bool cmdAvc = false;       // if true, the encoder will control Automatic Volume Control
 
-uint8_t muteVolume = 0;  // restore volume for "un-mute"
+uint8_t volume = DEFAULT_VOLUME;
 bool isMuted = false;
 
 long countRSSI = 0;
@@ -186,12 +440,13 @@ SimpleButton btn_Mode(MODE_SWITCH);
 
 
 
-long elapsedRSSI = millis();
+unsigned long elapsedRSSI = 0;
 //TODO long elapsedButton = millis();
-long elapsedBatt = millis();
+unsigned long elapsedBatt = 0;
 const unsigned long VOLUME_DISPLAY_TIME = 1500;
 unsigned long volumeDisplayStarted = 0;
 bool volumeDisplayActive = false;
+bool overlayShowsMessage = false;
 
 // Encoder control variables
 volatile int encoderCount = 0;
@@ -255,7 +510,7 @@ int8_t agcIdx = 0;
 uint8_t disableAgc = 0;
 uint8_t agcNdx = 0;
 int8_t smIdx = 8;
-int8_t avcIdx = 38;
+int8_t avcIdx = 48;
 
 int tabStep[] = { 1,      // 0
                   5,      // 1
@@ -277,7 +532,10 @@ typedef struct
   uint16_t maximumFreq;     // Maximum frequency of the band
   uint16_t currentFreq;     // Default frequency or current frequency
   uint16_t currentStepIdx;  // Idex of tabStep:  Defeult frequency step (See tabStep)
-  int8_t bandwidthIdx;      // Index of the table bandwidthFM, bandwidthAM or bandwidthSSB;
+  int8_t bandwidthIdx;      // FM bandwidth index or AM bandwidth index
+  int8_t bwIdxSSB;          // Separate SSB bandwidth index (0..5)
+  uint8_t lastMode;         // Last mode used on this band (0xFF = not set)
+  int16_t lastBfo;          // Last BFO value for this band
 } Band;
 
 /*
@@ -322,11 +580,29 @@ int bandIdx = 1;
 uint8_t rssi = 0;
 uint8_t snr = 0;
 uint8_t stereo = 1;
-uint8_t volume = DEFAULT_VOLUME;
 
 // Devices class declarations
 Rotary encoder = Rotary(ENCODER_PIN_A, ENCODER_PIN_B);
-SI4735 si4735;
+
+class Radio : public SI4735 {
+public:
+  // Decode RDS group 4A (CT) into local minutes of day, -1 if invalid.
+  int16_t rdsLocalMinutes() {
+    uint8_t d0 = currentRdsStatus.resp.BLOCKDL;
+    uint8_t d1 = currentRdsStatus.resp.BLOCKDH;
+    uint8_t c0 = currentRdsStatus.resp.BLOCKCL;
+    uint8_t m = ((d0 >> 6) & 3) | ((d1 & 15) << 2);
+    uint8_t h = ((d1 >> 4) & 15) | ((c0 & 1) << 4);
+    if (h > 23 || m > 59) return -1;
+    int16_t t = (d0 & 0x1F) * 30;  // local time offset in minutes
+    if (d0 & 0x20) t = -t;
+    t += h * 60 + m;
+    if (t < 0) t += 1440;
+    else if (t >= 1440) t -= 1440;
+    return t;
+  }
+};
+Radio si4735;
 
 void setup() {
 
@@ -344,18 +620,19 @@ void setup() {
   oled.clear();
   oled.on();
   oled.setFont(FONT6X8);
+  touch();
 
   // Splash - Change orit for your introduction text or remove the splash code.
   // oled.setCursor(40, 0);
-  // oled.print("SI473X");
+  // oled.print(F("SI473X"));
   // oled.setCursor(20, 1);
-  // oled.print("Arduino Library");
+  // oled.print(F("Arduino Library"));
   // delay(100);
   // oled.setCursor(15, 2);
-  // oled.print("All in One Radio");
+  // oled.print(F("All in One Radio"));
   // delay(100);
   // oled.setCursor(10, 3);
-  // oled.print("V1.0.0-By RegexDV");
+  // oled.print(F("V1.0.0-By RegexDV"));
   // delay(1000);
   // end Splash
 
@@ -364,11 +641,11 @@ void setup() {
     oled.clear();
     EEPROM.write(eeprom_address, 0);
     // Clear saved stations
-    for (int a = stationEepromAddress; a < stationEepromAddress + (lastBand + 1) * STATIONS_PER_BAND * 2; a++)
+    for (int a = stationEepromAddress; a < stationEepromAddress + (lastBand + 1) * STATIONS_PER_BAND * STATION_RECORD_SIZE; a++)
       EEPROM.update(a, 0xFF);
     eepromValid = false;
     oled.setCursor(0, 0);
-    oled.print("EEPROM RESETED");
+    oled.print(F("EEPROM RESETED"));
     delay(2000);
     oled.clear();
   }
@@ -380,30 +657,74 @@ void setup() {
   si4735.getDeviceI2CAddress(RESET_PIN);  // Looks for the I2C bus address and set it.  Returns 0 if error
 
   si4735.setup(RESET_PIN, MW_BAND_TYPE);  //
-  si4735.setAvcAmMaxGain(48);             // Sets the maximum gain for automatic volume control on AM/SSB mode (between 12 and 90dB)
 
   delay(500);
 
+  initDefaults();
   // Checking the EEPROM content
   if (EEPROM.read(eeprom_address) == app_id) {
     readAllReceiverInformation();
+  } else {
+    // Old EEPROM layout: clear saved stations so stale data is not misread
+    for (int a = stationEepromAddress; a < stationEepromAddress + (lastBand + 1) * STATIONS_PER_BAND * STATION_RECORD_SIZE; a++)
+      EEPROM.update(a, 0xFF);
   }
+  brightVal = 24 + brightnessIdx * 33;
+  oled.setContrast(brightVal);
+  si4735.setAvcAmMaxGain(avcIdx);  // Sets the maximum gain for automatic volume control on AM/SSB mode (between 12 and 90dB)
 
   // Set up the radio for the current band (see index table variable bandIdx )
   useBand();
 
   currentFrequency = previousFrequency = si4735.getFrequency();
 
-  si4735.setVolume(volume);
-  if (isMuted)
-    si4735.setVolume(0);
+  applyVolume();
   oled.clear();
   showStatus();
   if (isMuted)
     showVolume();
   showBatt();
+  checkLowBattery();
+  touch();
+  stamp(&elapsedBatt);
 }
 
+
+uint8_t brightContrast() {
+  return brightVal;
+}
+
+__attribute__((noinline)) void rssiPulse() {
+  elapsedRSSI = millis();
+  countRSSI = 0;
+}
+__attribute__((noinline)) void touch() { lastActivity = millis(); }
+__attribute__((noinline)) void stamp(unsigned long *p) { *p = millis(); }
+
+void inputActivity() {
+  touch();
+  if (screenDimmed) {
+    screenDimmed = false;
+    oled.setContrast(brightContrast());
+  }
+}
+
+void initDefaults() {
+  for (int i = 0; i <= lastBand; i++) {
+    band[i].bwIdxSSB = 4;
+    band[i].lastMode = 0xFF;
+    band[i].lastBfo = 0;
+  }
+  sqlIdx = 0;
+  sqlThreshold = 0;
+  sleepIdx = 0;
+  sleepActive = false;
+  brightnessIdx = 3;
+  dimIdx = 0;
+  fmStereoMode = 0;
+  smeterMode = 0;
+  keyLocked = false;
+}
 
 #define BANDWIDTH_DELAY 9    // Controls how long the Bandwidth button needs to be longpressed for functionality: \
                              //    -must be uint8_t (i. e. between 0 and 255) \
@@ -482,6 +803,7 @@ uint8_t volumeEvent(uint8_t event, uint8_t pin) {
 #ifdef DEBUG
   buttonEvent(event, pin);
 #endif
+  inputActivity();
 #if (0 != VOLUME_DELAY)
 #if (VOLUME_DELAY > 1)
   static uint8_t count;
@@ -511,9 +833,10 @@ uint8_t modeEvent(uint8_t event, uint8_t pin) {
 #ifdef DEBUG
   buttonEvent(event, pin);
 #endif
-  if (BUTTONEVENT_FIRSTLONGPRESS == event)
-    event = BUTTONEVENT_SHORTPRESS;
-  return event;
+  inputActivity();
+  if (event == BUTTONEVENT_SHORTPRESS || event == BUTTONEVENT_FIRSTLONGPRESS)
+    return event;
+  return 0;
 }
 
 
@@ -521,6 +844,7 @@ uint8_t bandwidthEvent(uint8_t event, uint8_t pin) {
 #ifdef DEBUG
   buttonEvent(event, pin);
 #endif
+  inputActivity();
 #if (0 != BANDWIDTH_DELAY)
   if (BUTTONEVENT_ISLONGPRESS(event)) {
     static uint8_t direction = 1;
@@ -566,6 +890,7 @@ uint8_t stepEvent(uint8_t event, uint8_t pin) {
 #ifdef DEBUG
   buttonEvent(event, pin);
 #endif
+  inputActivity();
 #if (0 != STEP_DELAY)
   if (FM != currentMode)
     if (BUTTONEVENT_ISLONGPRESS(event)) {
@@ -598,6 +923,7 @@ uint8_t agcEvent(uint8_t event, uint8_t pin) {
 #ifdef DEBUG
   buttonEvent(event, pin);
 #endif
+  inputActivity();
 #if (0 != AGC_DELAY)
   if (FM != currentMode)
     if (BUTTONEVENT_ISLONGPRESS(event)) {
@@ -633,6 +959,7 @@ uint8_t bandEvent(uint8_t event, uint8_t pin) {
 #ifdef DEBUG
   buttonEvent(event, pin);
 #endif
+  inputActivity();
 #if (0 != BAND_DELAY)
   static uint8_t count;
   if (BUTTONEVENT_ISLONGPRESS(event))  // longpress-Event?
@@ -674,115 +1001,176 @@ void rotaryEncoder() {  // rotary encoder events
 
 /*
    Saved stations (presets) helpers.
-   Each band has STATIONS_PER_BAND frequency slots stored in EEPROM.
+   Each band has STATIONS_PER_BAND slots stored in EEPROM.
+   A slot stores frequency, reception mode (AM/LSB/USB/FM) and BFO.
    An empty slot is marked as EMPTY_STATION.
 */
-int stationEepromAddr(uint8_t bandIndex, uint8_t slot) {
-  return stationEepromAddress + ((uint16_t)bandIndex * STATIONS_PER_BAND + slot) * 2;
+__attribute__((noinline)) int stationEepromAddr(uint8_t bandIndex, uint8_t slot) {
+  return stationEepromAddress + ((uint16_t)bandIndex * STATIONS_PER_BAND + slot) * STATION_RECORD_SIZE;
+}
+
+bool readSavedStationData(uint8_t bandIndex, uint8_t slot, uint16_t *freq, uint8_t *mode, int16_t *bfo) {
+  if (!eepromValid) return false;
+  int addr = stationEepromAddr(bandIndex, slot);
+  uint16_t f = ((uint16_t)EEPROM.read(addr) << 8) | EEPROM.read(addr + 1);
+  if (f == 0 || f == EMPTY_STATION) return false;
+  if (f < band[bandIndex].minimumFreq || f > band[bandIndex].maximumFreq) return false;
+  uint8_t m = EEPROM.read(addr + 2);
+  if (band[bandIndex].bandType == FM_BAND_TYPE)
+    m = FM;
+  else if (m != LSB && m != USB)
+    m = AM;
+  *freq = f;
+  if (mode) *mode = m;
+  if (bfo)
+    *bfo = (int16_t)(((uint16_t)EEPROM.read(addr + 3) << 8) | EEPROM.read(addr + 4));
+  return true;
 }
 
 uint16_t readSavedStation(uint8_t bandIndex, uint8_t slot) {
-  if (!eepromValid) return EMPTY_STATION;
-  int addr = stationEepromAddr(bandIndex, slot);
-  uint16_t freq = ((uint16_t)EEPROM.read(addr) << 8) | EEPROM.read(addr + 1);
-  if (freq == 0 || freq == EMPTY_STATION) return EMPTY_STATION;
-  if (freq < band[bandIndex].minimumFreq || freq > band[bandIndex].maximumFreq) return EMPTY_STATION;
-  return freq;
+  uint16_t freq;
+  return readSavedStationData(bandIndex, slot, &freq, NULL, NULL) ? freq : EMPTY_STATION;
 }
 
-void writeSavedStation(uint8_t bandIndex, uint8_t slot, uint16_t freq) {
+void writeSavedStation(uint8_t bandIndex, uint8_t slot, uint16_t freq, uint8_t mode, int16_t bfo) {
   int addr = stationEepromAddr(bandIndex, slot);
   EEPROM.update(addr, freq >> 8);
   EEPROM.update(addr + 1, freq & 0xFF);
+  EEPROM.update(addr + 2, mode);
+  EEPROM.update(addr + 3, (uint16_t)bfo >> 8);
+  EEPROM.update(addr + 4, (uint16_t)bfo & 0xFF);
 }
 
 /*
+   EEPROM image: one packed structure keeps save/read code small.
+*/
+typedef struct {
+  uint16_t freq;
+  uint8_t step;
+  uint8_t bw;
+  uint8_t bwSSB;
+  uint8_t mode;
+  int16_t bfo;
+} __attribute__((packed)) BandSave;
+
+typedef struct {
+  uint8_t appId;
+  uint8_t volume;
+  uint8_t bandIdx;
+  uint8_t mode;
+  int16_t bfo;
+  BandSave bands[lastBand + 1];
+  uint8_t avc;
+  uint8_t agc;
+  uint8_t agcNdx;
+  uint8_t muted;
+  uint8_t sm;
+  uint8_t sql;
+  uint8_t sleep;
+  uint8_t bright;
+  uint8_t dim;
+  uint8_t fm;
+  uint8_t meter;
+} __attribute__((packed)) SavedState;
+SavedState st;
+
+/*
    writes the conrrent receiver information into the eeprom.
-   The EEPROM.update avoid write the same data in the same memory position. It will save unnecessary recording.
+   EEPROM.update avoids writing the same data into the same memory position.
 */
 void saveAllReceiverInformation() {
-  int addr_offset;
   eepromValid = true;
-  EEPROM.update(eeprom_address, app_id);                  // stores the app id;
-  EEPROM.update(eeprom_address + 1, isMuted ? muteVolume : si4735.getVolume());  // stores the current Volume
-  EEPROM.update(eeprom_address + 2, bandIdx);             // Stores the current band
-  EEPROM.update(eeprom_address + 3, currentMode);         // Stores the current Mode (FM / AM / SSB)
-  EEPROM.update(eeprom_address + 4, currentBFO >> 8);
-  EEPROM.update(eeprom_address + 5, currentBFO & 0XFF);
-
-  addr_offset = 6;
   band[bandIdx].currentFreq = currentFrequency;
+  band[bandIdx].currentStepIdx = idxStep;
+  band[bandIdx].lastMode = currentMode;
+  band[bandIdx].lastBfo = currentBFO;
 
-  for (int i = 0; i <= lastBand; i++) {
-    EEPROM.update(addr_offset++, (band[i].currentFreq >> 8));    // stores the current Frequency HIGH byte for the band
-    EEPROM.update(addr_offset++, (band[i].currentFreq & 0xFF));  // stores the current Frequency LOW byte for the band
-    EEPROM.update(addr_offset++, band[i].currentStepIdx);        // Stores current step of the band
-    EEPROM.update(addr_offset++, band[i].bandwidthIdx);          // table index (direct position) of bandwidth
+  st.appId = app_id;
+  st.volume = volume;
+  st.bandIdx = bandIdx;
+  st.mode = currentMode;
+  st.bfo = currentBFO;
+  for (uint8_t i = 0; i <= lastBand; i++) {
+    st.bands[i].freq = band[i].currentFreq;
+    st.bands[i].step = band[i].currentStepIdx;
+    st.bands[i].bw = band[i].bandwidthIdx;
+    st.bands[i].bwSSB = band[i].bwIdxSSB;
+    st.bands[i].mode = band[i].lastMode;
+    st.bands[i].bfo = band[i].lastBfo;
   }
-
-  // Saves AVC and AGC/Att status
-  EEPROM.update(addr_offset++, avcIdx);
-  EEPROM.update(addr_offset++, agcIdx);
-  EEPROM.update(addr_offset++, agcNdx);
-  EEPROM.update(addr_offset++, isMuted ? 1 : 0);
+  st.avc = avcIdx;
+  st.agc = agcIdx;
+  st.agcNdx = agcNdx;
+  st.muted = isMuted;
+  st.sm = smIdx;
+  st.sql = sqlIdx;
+  st.sleep = sleepIdx;
+  st.bright = brightnessIdx;
+  st.dim = dimIdx;
+  st.fm = fmStereoMode;
+  st.meter = smeterMode;
+  for (uint8_t i = 0; i < sizeof(st); i++)
+    EEPROM.update(eeprom_address + i, ((uint8_t *)&st)[i]);
 }
 
 /**
    reads the last receiver status from eeprom.
 */
 void readAllReceiverInformation() {
-  int addr_offset;
-  int bwIdx;
+  for (uint8_t i = 0; i < sizeof(st); i++)
+    ((uint8_t *)&st)[i] = EEPROM.read(eeprom_address + i);
   eepromValid = true;
-  volume = EEPROM.read(eeprom_address + 1);  // Gets the stored volume;
-  muteVolume = volume;
-  bandIdx = EEPROM.read(eeprom_address + 2);
-  currentMode = EEPROM.read(eeprom_address + 3);
-  currentBFO = EEPROM.read(eeprom_address + 4) << 8;
-  currentBFO |= EEPROM.read(eeprom_address + 5);
 
-  addr_offset = 6;
-  for (int i = 0; i <= lastBand; i++) {
-    band[i].currentFreq = EEPROM.read(addr_offset++) << 8;
-    band[i].currentFreq |= EEPROM.read(addr_offset++);
-    band[i].currentStepIdx = EEPROM.read(addr_offset++);
-    band[i].bandwidthIdx = EEPROM.read(addr_offset++);
+  volume = st.volume;
+  if (volume > 63) volume = DEFAULT_VOLUME;
+  bandIdx = st.bandIdx;
+  if (bandIdx > lastBand) bandIdx = 0;
+  currentMode = st.mode;
+  if (currentMode > AM) currentMode = AM;
+  currentBFO = st.bfo;
+
+  for (uint8_t i = 0; i <= lastBand; i++) {
+    band[i].currentFreq = st.bands[i].freq;
+    band[i].currentStepIdx = st.bands[i].step;
+    band[i].bandwidthIdx = st.bands[i].bw;
+    band[i].bwIdxSSB = st.bands[i].bwSSB;
+    band[i].lastMode = st.bands[i].mode;
+    band[i].lastBfo = st.bands[i].bfo;
+    if (band[i].currentStepIdx > lastStep) band[i].currentStepIdx = 3;
+    if (band[i].bandwidthIdx > 6) band[i].bandwidthIdx = 4;
+    if (band[i].bwIdxSSB > 5) band[i].bwIdxSSB = 4;
+    if (band[i].lastMode > AM) band[i].lastMode = 0xFF;
+    if (band[i].currentFreq < band[i].minimumFreq || band[i].currentFreq > band[i].maximumFreq)
+      band[i].currentFreq = band[i].minimumFreq;
   }
 
-  // Rescues the previous  AVC and AGC/Att status
-  avcIdx = EEPROM.read(addr_offset++);
-  agcIdx = EEPROM.read(addr_offset++);
-  agcNdx = EEPROM.read(addr_offset++);
-  isMuted = EEPROM.read(addr_offset++) == 1;
+  avcIdx = st.avc;
+  if (avcIdx < 12 || avcIdx > 90) avcIdx = 48;
+  agcIdx = st.agc;
+  agcNdx = st.agcNdx;
+  isMuted = st.muted == 1;
+  smIdx = st.sm;
+  sqlIdx = st.sql;
+  brightnessIdx = st.bright;
+  dimIdx = st.dim;
+  fmStereoMode = st.fm;
+  smeterMode = st.meter;
 
+  sqlThreshold = sqlIdx * 2;
+  sleepIdx = 0;  // do not auto-start sleep timer after power on
+  sleepActive = false;
 
   previousFrequency = currentFrequency = band[bandIdx].currentFreq;
-  idxStep = tabStep[band[bandIdx].currentStepIdx];
-  bwIdx = band[bandIdx].bandwidthIdx;
-
-  if (currentMode == LSB || currentMode == USB) {
-    loadSSB();
-    bwIdxSSB = (bwIdx > 5) ? 5 : bwIdx;
-    si4735.setSSBAudioBandwidth(bandwidthSSB[bwIdxSSB].idx);
-    // If audio bandwidth selected is about 2 kHz or below, it is recommended to set Sideband Cutoff Filter to 0.
-    if (bandwidthSSB[bwIdxSSB].idx == 0 || bandwidthSSB[bwIdxSSB].idx == 4 || bandwidthSSB[bwIdxSSB].idx == 5)
-      si4735.setSSBSidebandCutoffFilter(0);
-    else
-      si4735.setSSBSidebandCutoffFilter(1);
-  } else if (currentMode == AM) {
-    bwIdxAM = bwIdx;
-    si4735.setBandwidth(bandwidthAM[bwIdxAM].idx, 1);
-  } else {
-    bwIdxFM = bwIdx;
-    si4735.setFmBandwidth(bandwidthFM[bwIdxFM].idx);
-  }
+  idxStep = band[bandIdx].currentStepIdx;
+  band[bandIdx].lastMode = currentMode;
+  band[bandIdx].lastBfo = currentBFO;
 }
 
 /*
    To store any change into the EEPROM, it is needed at least STORE_TIME  milliseconds of inactivity.
 */
 void resetEepromDelay() {
-  storeTime = millis();
+  stamp(&storeTime);
   previousFrequency = 0;
 }
 
@@ -796,66 +1184,67 @@ void resetEepromDelay() {
    dot - the decimal or tousand separator position
    separator -  symbol "." or ","
 */
-void convertToChar(uint16_t value, char *strValue, uint8_t len, uint8_t dot, uint8_t separator) {
-  char d;
-  int i;
-  for (i = (len - 1); i >= 0; i--) {
-    d = value % 10;
-    value = value / 10;
-    strValue[i] = d + 48;
+// Formats a 5-digit value; dot=true inserts '.' before the last two digits (6 chars).
+void convertToChar(uint16_t value, char *strValue, bool dot) {
+  for (int8_t i = 4; i >= 0; i--) {
+    strValue[i] = '0' + value % 10;
+    value /= 10;
   }
-  strValue[len] = '\0';
-  if (dot > 0) {
-    for (int i = len; i >= dot; i--) {
-      strValue[i + 1] = strValue[i];
-    }
-    strValue[dot] = separator;
-    len = dot;
+  uint8_t limit = 4;
+  if (dot) {
+    strValue[5] = strValue[4];
+    strValue[4] = strValue[3];
+    strValue[3] = '.';
+    strValue[6] = '\0';
+    limit = 2;
+  } else {
+    strValue[5] = '\0';
   }
-  i = 0;
-  len--;
-  while ((i < len) && ('0' == strValue[i])) {
-    strValue[i++] = ' ';
-  }
+  for (uint8_t i = 0; i < limit && strValue[i] == '0'; i++)
+    strValue[i] = ' ';
 }
 
 /**
   Show current frequency
 */
+__attribute__((noinline)) char *appendUint(char *p, uint8_t v) {
+  if (v >= 10) {
+    *p++ = '0' + v / 10;
+    v %= 10;
+  }
+  *p++ = '0' + v;
+  return p;
+}
+
 void showFrequency() {
   char *unit;
   char freqDisplay[10];
+  uint8_t unitX;
+  uint8_t clearW;
 
   if (band[bandIdx].bandType == FM_BAND_TYPE) {
-    convertToChar(currentFrequency, freqDisplay, 5, 3, '.');
+    convertToChar(currentFrequency, freqDisplay, true);
     unit = (char *)"MHz";
+    unitX = 98;   // 6 big chars (6 * 12 px): x=26..97
+    clearW = 90;  // x=26..115 (freq + unit), keeps stereo "S" at x=122..127
   } else {
+    // 5 big chars, no separator: x=26..85; "kHz" at x=86..103
     unit = (char *)"kHz";
-    if (band[bandIdx].bandType == MW_BAND_TYPE || band[bandIdx].bandType == LW_BAND_TYPE)
-      convertToChar(currentFrequency, freqDisplay, 5, 0, '.');
-    else
-      convertToChar(currentFrequency, freqDisplay, 5, 2, '.');
+    convertToChar(currentFrequency, freqDisplay, false);
+    unitX = 86;
+    clearW = 78;  // x=26..103, keeps AGC/At at x=104..127
   }
 
   // The main frequency is not inverted in BFO mode; the BFO readout is highlighted instead
   oled.invertOutput(false);
-  oled.setFont(FONT8X16ATARI);
-  oled.setCursor(30, 0);
-  oled.print("      ");
-  // Clear the right-side area (x=72..87, both pages) that may contain
-  // remains of a centered "VOL:xx" / "MUTE" message
-  oled.setCursor(72, 0);
-  oled.print("  ");
-  oled.setCursor(30, 0);
+  oled.setFont(FONT8X16CAPS);
+  oled.setCursor(26, 0);
+  oled.clearRange(26, clearW);
   oled.print(freqDisplay);
   oled.setFont(FONT6X8);
 
-  oled.setCursor(80, 0);
+  oled.setCursor(unitX, 0);
   oled.print(unit);
-  if (isMuted) {
-    volumeDisplayStarted = millis();
-    volumeDisplayActive = true;
-  }
 }
 
 /**
@@ -894,32 +1283,12 @@ void showStatus() {
    If the band table has more than one entry with the same band type,
    an index is appended to the name (e.g. FM1, FM2, MW1, MW2, SW1...).
 */
+const char bandTypeNames[] PROGMEM = "FMMWSWLW";
+
 void getBandName(uint8_t idx, char *name) {
-  char c1 = '-';
-  char c2 = '-';
-
-  switch (band[idx].bandType) {
-    case FM_BAND_TYPE:
-      c1 = 'F';
-      c2 = 'M';
-      break;
-    case MW_BAND_TYPE:
-      c1 = 'M';
-      c2 = 'W';
-      break;
-    case SW_BAND_TYPE:
-      c1 = 'S';
-      c2 = 'W';
-      break;
-    case LW_BAND_TYPE:
-      c1 = 'L';
-      c2 = 'W';
-      break;
-  }
-
   uint8_t total = 0;
   uint8_t position = 0;
-  for (int i = 0; i <= lastBand; i++) {
+  for (uint8_t i = 0; i <= lastBand; i++) {
     if (band[i].bandType == band[idx].bandType) {
       total++;
       if (i <= idx)
@@ -927,13 +1296,13 @@ void getBandName(uint8_t idx, char *name) {
     }
   }
 
-  name[0] = c1;
-  name[1] = c2;
+  uint8_t bt = band[idx].bandType * 2;
+  name[0] = pgm_read_byte(&bandTypeNames[bt]);
+  name[1] = pgm_read_byte(&bandTypeNames[bt + 1]);
   uint8_t len = 2;
   if (total > 1) {
-    if (position >= 10)
-      name[len++] = '0' + position / 10;
-    name[len++] = '0' + position % 10;
+    if (position >= 10) { name[len++] = '1'; position -= 10; }
+    name[len++] = '0' + position;
   }
   name[len] = '\0';
 }
@@ -945,8 +1314,7 @@ void showBandDesc() {
   char bandName[6];
   getBandName(bandIdx, bandName);
 
-  oled.setCursor(0, 0);
-  oled.print("    ");
+  oled.fill(0, 0, 24);
   oled.setCursor(0, 0);
   oled.invertOutput(cmdBand);
   oled.print(bandName);
@@ -957,67 +1325,97 @@ void showBandDesc() {
    Shows RSSI status
 */
 void showRSSI() {
-  int bars = (rssi / 26) + 1;
-  if (bars > 4)
-    bars = 4;
+  oled.fill(42, 3, 38);              // x=42..79
+  if (smeterMode == 0) {
+    uint8_t bars = (rssi >> 4) + 1;
+    if (bars > 5) bars = 5;
+    oled.setCursor(42, 3);
+    for (uint8_t i = 0; i < 5; i++)
+      oled.print(i < bars ? 'I' : '.');
+  } else {
+    uint8_t s9 = (currentMode == FM) ? 60 : 34;
+    char s[7];
+    s[0] = 'S';
+    uint8_t len;
+    if (rssi <= s9) {
+      uint8_t su = 1 + (((uint16_t)rssi * ((currentMode == FM) ? 9 : 17)) >> 6);
+      if (su > 9) su = 9;
+      s[1] = '0' + su;
+      len = 2;
+    } else {
+      uint8_t db = rssi - s9;
+      if (db > 99) db = 99;
+      s[1] = '9';
+      s[2] = '+';
+      len = appendUint(&s[3], db) - s;
+    }
+    s[len] = 0;
+    oled.setCursor(74 - len * 6, 3);
+    oled.print(s);
 
-  // RSSI: 4 делений
-  oled.setCursor(50, 3);
-  oled.print("    ");
-  oled.setCursor(50, 3);
+     // разделитель '+' между S-метром и SNR
+    oled.setCursor(74, 3);
+    oled.print('+');
+  }
 
-  for (int i = 0; i < 4; i++)
-    oled.print(i < bars ? '|' : '.');
-
-  // SNR: значение в dB
-  oled.setCursor(80, 3);
-  oled.print("    ");
+  // SNR
+  oled.fill(80, 3, 24);
   oled.setCursor(80, 3);
   oled.print(snr);
-  oled.print("dB");
+  oled.print(F("dB"));
 
   if (currentMode == FM)
     showAttenuation();
+}
+
+void showOverlayText(const char *s, bool isMessage) {
+  oled.setFont(FONT8X16CAPS);
+  oled.invertOutput(false);
+  oled.fill(0, 0, 128);          // очистить всю строку 0
+  oled.fill(0, 1, 128);          // и строку 1 (большой шрифт занимает 2 страницы)
+  uint8_t len = strlen(s);
+  if (len > 7) len = 7;
+  oled.setCursor((128 - len * 12) / 2, 0);
+  for (uint8_t i = 0; i < len; i++)
+    oled.print(s[i]);
+  oled.setFont(FONT6X8);
+  stamp(&volumeDisplayStarted);
+  volumeDisplayActive = true;
+  overlayShowsMessage = isMessage;
 }
 
 /*
    Shows the volume level on LCD
 */
 void showVolume() {
-  oled.setFont(FONT8X16ATARI);
-  oled.invertOutput(false);
-  // Clear the middle area between the band name (x=0..23) and the AGC slot (x=104..127),
-  // including the whole unit area "kHz"/"MHz" (x=80..97)
-  oled.setCursor(30, 0);
-  oled.print("         ");  // 9 chars * 8 px = x=30..101, both pages
-
-  // "VOL:xx" is 6 chars, "MUTE" is 4 chars.
-  // Available width between the left band area (ends at x=24) and the
-  // right AGC slot (starts at x=104) is 80 px.
-  uint8_t len = isMuted ? 4 : 6;
-  oled.setCursor(24 + (80 - len * 8) / 2, 0);
+  char s[10];
+  uint8_t len;
   if (isMuted) {
-    oled.print("MUTE");
+    s[0] = 'M'; s[1] = 'U'; s[2] = 'T'; s[3] = 'E';
+    len = 4;
   } else {
-    char s[3];
-    convertToChar(si4735.getCurrentVolume(), s, 2, 0, 0);
-    oled.print("VOL:");
-    oled.print(s);
+    s[0] = 'V'; s[1] = 'O'; s[2] = 'L'; s[3] = ':';
+    char *p = appendUint(&s[4], volume);
+    len = p - s;
   }
-  oled.setFont(FONT6X8);
-  // The clear above covers x=30..101 and may clip the top-right area;
-  // redraw the top-right slot (stereo indicator in FM, AGC otherwise)
-  showAttenuation();
-  volumeDisplayStarted = millis();
-  volumeDisplayActive = true;
+  s[len] = 0;
+  showOverlayText(s, false);
+}
+
+void showMessage(const char *s) {
+  showOverlayText(s, true);
 }
 
 /*
    Returns true if the BFO step (instead of the frequency step) is currently
    selected for editing with the STEP button (SSB modes only).
 */
+__attribute__((always_inline)) inline bool isSsb() {
+  return (uint8_t)(currentMode - LSB) <= (USB - LSB);
+}
+
 bool bfoStepActive() {
-  return cmdStep && stepBfo && (currentMode == LSB || currentMode == USB);
+  return cmdStep && stepBfo && isSsb();
 }
 
 /*
@@ -1028,14 +1426,13 @@ void showStepRight(uint8_t line, uint16_t value, bool highlight) {
   uint8_t digits = (value >= 100) ? 3 : (value >= 10 ? 2 : 1);
   oled.setCursor(128 - (2 + digits) * 6, line);
   oled.invertOutput(highlight);
-  oled.print("S:");
+  oled.print(F("S:"));
   oled.invertOutput(false);
   oled.print(value);
 }
 
 void showStep() {
-  oled.setCursor(98, 1);
-  oled.clearToEOL();
+  oled.fill(98, 1, 30);
   if (currentMode == FM)
     return;
   showStepRight(1, tabStep[idxStep], cmdStep && !bfoStepActive());
@@ -1044,38 +1441,24 @@ void showStep() {
 /*
   Calculates and displays battery percentage
 */
- void showBatt()
-{
-  int sensorValue = analogRead(A1); //read the A1 pin value
-//  float voltage = sensorValue * (3.30 / 1023.00 * 2); //convert the value to a true voltage.
-  int perc = map(sensorValue, 500, 643, 0, 100);
-  perc = constrain(perc, 0, 100);
+uint8_t batteryPercent(uint16_t adc) {
+  if (adc <= 500) return 0;
+  uint16_t d = adc - 500;
+  uint8_t i = d >> 3;
+  if (i >= 18) return 100;
+  uint8_t a = battPctTab[i], b = battPctTab[i + 1];
+  return a + (((uint8_t)d & 7) * (b - a) >> 3);
+}
 
-  // Build "NN%"/"100%" and right-align it to the screen edge
-  char batt[5];
-  uint8_t len;
-  if (perc >= 100) {
-    batt[0] = '1';
-    batt[1] = '0';
-    batt[2] = '0';
-    batt[3] = '%';
-    len = 4;
-  } else if (perc >= 10) {
-    batt[0] = '0' + perc / 10;
-    batt[1] = '0' + perc % 10;
-    batt[2] = '%';
-    len = 3;
-  } else {
-    batt[0] = '0' + perc;
-    batt[1] = '%';
-    len = 2;
-  }
-  batt[len] = '\0';
-  
-  oled.setCursor(104, 3);
-  oled.clearToEOL();
+void showBatt()
+{
+  battAdc = analogRead(A1); //read the A1 pin value
+  battPercent = batteryPercent(battAdc);
+  uint8_t len = (battPercent >= 100) ? 4 : (battPercent >= 10 ? 3 : 2);
+  oled.fill(104, 3, 24);
   oled.setCursor(128 - len * 6, 3);
-  oled.print(batt); //Display battery percentage
+  oled.print(battPercent);
+  oled.print('%'); //Display battery percentage
 }
 
 /**
@@ -1083,7 +1466,7 @@ void showStep() {
 */
 void showBandwidth() {
   char *bw;
-  if (currentMode == LSB || currentMode == USB) {
+  if (isSsb()) {
     bw = (char *)bandwidthSSB[bwIdxSSB].desc;
     showBFO();
   } else if (currentMode == AM) {
@@ -1091,11 +1474,10 @@ void showBandwidth() {
   } else {
     bw = (char *)bandwidthFM[bwIdxFM].desc;
   }
-  oled.setCursor(0, 3);
-  oled.print("       ");
+  oled.fill(0, 3, 42);
   oled.setCursor(0, 3);
   oled.invertOutput(cmdBw);
-  oled.print("BW: ");
+  oled.print(F("BW:"));
   oled.invertOutput(false);
   oled.print(bw);
 }
@@ -1104,30 +1486,31 @@ void showBandwidth() {
    Shows AGCC and Attenuation
    Displayed in the top-right corner (4-character slot: x=104..127, y=0)
    so it is never overwritten by SM/AVC indicators on the left of line 1.
-   In FM mode AGC is not shown, so the top-right area (5 chars, x=98..127,
-   right after the "MHz" unit) is used for the inverted "S" stereo indicator.
+   In FM mode AGC is not shown; the rightmost 2-character slot (x=116..127)
+   holds the inverted "S" stereo indicator, right of the "MHz" unit.
 */
 void showAttenuation() {
-  // Clear the top-right slot: 5 chars (x=98..127) in FM, 4 chars (x=104..127) otherwise
-  oled.setCursor(currentMode == FM ? 98 : 104, 0);
-  oled.print(currentMode == FM ? "     " : "    ");
   if (currentMode == FM) {
+    // Clear only the stereo slot right of the "MHz" unit (x=116..127)
+    oled.fill(116, 0, 12);
     if (si4735.getCurrentPilot()) {
       // Single "S" with inverted background, right-aligned to the screen edge (x=122..127)
       oled.setCursor(122, 0);
       oled.invertOutput(true);
-      oled.print("S");
+      oled.print('S');
       oled.invertOutput(false);
     }
   } else {
+    // Clear the top-right AGC/At slot: 4 chars (x=104..127)
+    oled.fill(104, 0, 24);
     // Right-align: "AGC" and "At0".."At9" use 3 chars (x=110), "At10".."At36" use 4 chars (x=104)
     oled.setCursor((agcIdx != 0 && agcNdx >= 10) ? 104 : 110, 0);
     oled.invertOutput(cmdAgcAtt);
     if (agcIdx == 0) {
-      oled.print("AGC");
+      oled.print(F("AGC"));
       oled.invertOutput(false);
     } else {
-      oled.print("At");
+      oled.print(F("At"));
       oled.invertOutput(false);
       oled.print(agcNdx);
     }
@@ -1139,31 +1522,17 @@ void showAttenuation() {
    It is inverted while the SM value is being edited.
 */
 void showSoftMute() {
-  oled.setCursor(0, 1);
-  oled.print("     ");  // keep 5 chars so the frequency at x>=30 is not touched
+  oled.fill(0, 1, 24);  // 4 chars: x=0..23, frequency starts at x>=30
   if (currentMode != FM) {
     oled.setCursor(0, 1);
     oled.invertOutput(cmdSoftMute);
-    oled.print("SM");
+    oled.print(F("SM"));
     oled.invertOutput(false);
     oled.print(smIdx);
   }
-}
-
-
-void showAvc() {
-  if (currentMode != FM && cmdAvc) {
-    // AVC value is shown temporarily in the SM slot while being edited
-    oled.setCursor(0, 1);
-    oled.print("     ");
-    oled.setCursor(0, 1);
-    oled.invertOutput(cmdAvc);
-    oled.print("AVC");
-    oled.invertOutput(false);
-    oled.print(avcIdx);
-  } else {
-    // Restore the permanent SM indicator
-    showSoftMute();
+  if (sqlThreshold > 0) {
+    oled.setCursor(currentMode != FM ? 18 : 0, 1);
+    oled.print('Q');
   }
 }
 
@@ -1176,21 +1545,19 @@ void showBFO() {
   // while the BFO frequency is being adjusted; the value itself is not inverted.
   oled.setCursor(0, 2);
   oled.invertOutput(bfoOn);
-  oled.print("BFO: ");
+  oled.print(F("BFO:"));
   oled.invertOutput(false);
 
-  oled.setCursor(30, 2);
-  oled.print("        ");
-  oled.setCursor(30, 2);
+  oled.fill(24, 2, 56);
+  oled.setCursor(24, 2);
   oled.print(currentBFO);
-  oled.print("Hz ");
+  oled.print(F("Hz "));
 
   // Sideband indicator between the BFO value and the step indicator
   oled.setCursor(98 - 18, 2);
   oled.print(currentMode == USB ? "USB" : "LSB");
 
-  oled.setCursor(98, 2);
-  oled.clearToEOL();
+  oled.fill(98, 2, 30);
   showStepRight(2, currentBFOStep, bfoStepActive());
 }
 
@@ -1200,10 +1567,9 @@ void showBFO() {
 char *stationName;
 char *programInfo;
 
-long delayStationName = millis();
-long delayProgramInfo = millis();
-long delayMsgTurn = millis();
-bool bShowStationName = true;
+unsigned long delayStationName = 0;
+unsigned long delayProgramInfo = 0;
+unsigned long delayMsgTurn = 0;
 int progInfoIdx = 0;
 
 
@@ -1211,59 +1577,93 @@ int progInfoIdx = 0;
    Clean the content of the third line (line 2 - remember the first line is 0)
 */
 void cleanBfoRdsInfo() {
-  oled.setCursor(0, 2);
-  oled.clearToEOL();
+  oled.fill(0, 2, 128);
 }
 
 /**
   showProgramInfo - Shows the Program Information
 */
 void showProgramInfo() {
-  char txtAux[21];
-
   if (programInfo == NULL || (millis() - delayProgramInfo) < 500) return;
   cleanBfoRdsInfo();
-  programInfo[61] = '\0';  // Truncate the message to fit on display line
-  strncpy(txtAux, &programInfo[progInfoIdx], sizeof(txtAux));
-  txtAux[20] = '\0';
+  oled.setCursor(0, 2); 
+  for (uint8_t i = 0; i < 20; i++) {
+    char c = programInfo[progInfoIdx + i];
+    if (!c) break;
+    oled.print(c);
+  }
   progInfoIdx += 2;
-  if (progInfoIdx > (int)(60 - sizeof(txtAux))) progInfoIdx = 0;
-  oled.setCursor(0, 2);
-  oled.print(txtAux);
-  delayProgramInfo = millis();
+  if (progInfoIdx > 40) progInfoIdx = 0;
+  stamp(&delayProgramInfo);
 }
 
 
 void showStationName() {
   if (stationName == NULL || (millis() - delayStationName) < 3000) return;
   cleanBfoRdsInfo();
-  oled.setCursor(0, 2);
+  oled.setCursor(0, 2); 
   oled.print(stationName);
-  delayStationName = millis();
+  stamp(&delayStationName);
 }
 
+void showRdsClock() {
+  if (!rdsClockValid || (millis() - delayClock) < 1000) return;
+  stamp(&delayClock);
+  while ((millis() - rdsClockSet) >= 60000UL) {
+    rdsClockSet += 60000UL;
+    if (++rdsClockMinute >= 1440) rdsClockMinute = 0;
+  }
+  uint8_t h = rdsClockMinute / 60;
+  uint8_t mi = rdsClockMinute - h * 60;
+  char s[6];
+  s[0] = '0' + h / 10;
+  s[1] = '0' + h % 10;
+  s[2] = ':';
+  s[3] = '0' + mi / 10;
+  s[4] = '0' + mi % 10;
+  s[5] = 0;
+  cleanBfoRdsInfo();
+  oled.setCursor(0, 2);
+  oled.print(F("TIME "));
+  oled.print(s);
+}
 
 /*
    Checks the station name is available
 */
 void checkRDS() {
-  if (currentFrequency != previousFrequency) {
+  if (currentFrequency != rdsFreq) {
+    rdsFreq = currentFrequency;
+    rdsView = 0;
+    progInfoIdx = 0;
     cleanBfoRdsInfo();
   } else {
     si4735.getRdsStatus();
     if (si4735.getRdsReceived()) {
       if (si4735.getRdsSync() && si4735.getNumRdsFifoUsed() > 0) {
-        if ((millis() - delayMsgTurn) > 30000) {
-          bShowStationName = !bShowStationName;
-          progInfoIdx = 0;
-          delayMsgTurn = millis();
+        if (si4735.getRdsGroupType() == 4) {
+          int16_t m = si4735.rdsLocalMinutes();
+          if (m >= 0) {
+            rdsClockMinute = m;
+            stamp(&rdsClockSet);
+            rdsClockValid = true;
+          }
         }
-        if (bShowStationName) {  // time to show Station Name
+        if ((millis() - delayMsgTurn) > 15000) {
+          rdsView++;
+          if (rdsView > 2 || (rdsView == 2 && !rdsClockValid))
+            rdsView = 0;
+          progInfoIdx = 0;
+          stamp(&delayMsgTurn);
+        }
+        if (rdsView == 0) {
           stationName = si4735.getRdsStationName();
           showStationName();
-        } else {  // time to show Program Information
+        } else if (rdsView == 1) {
           programInfo = si4735.getRdsProgramInformation();
           showProgramInfo();
+        } else {
+          showRdsClock();
         }
       }
     }
@@ -1274,33 +1674,35 @@ void checkRDS() {
 /*
    Goes to the next band (see Band table)
 */
-void bandUp() {
-  // save the current frequency for the band
-  band[bandIdx].currentFreq = currentFrequency;
-  band[bandIdx].currentStepIdx = idxStep;  // currentStep;
-
-  if (bandIdx < lastBand) {
-    bandIdx++;
-  } else {
-    bandIdx = 0;
-  }
-  useBand();
+void markBack() {
+  backValid = true;
+  backSt.band = bandIdx;
+  backSt.mode = currentMode;
+  backSt.freq = currentFrequency;
+  backSt.bfo = currentBFO;
 }
+
+void bandChange(bool up) {
+  applyPendingTune();
+  markBack();
+  band[bandIdx].currentFreq = currentFrequency;
+  band[bandIdx].currentStepIdx = idxStep;
+  band[bandIdx].lastMode = currentMode;
+  band[bandIdx].lastBfo = currentBFO;
+  if (up)
+    bandIdx = (bandIdx < lastBand) ? bandIdx + 1 : 0;
+  else
+    bandIdx = (bandIdx > 0) ? bandIdx - 1 : lastBand;
+  useBand();
+  saveAllReceiverInformation();
+}
+
+void bandUp() { bandChange(true); }
 
 /*
    Goes to the previous band (see Band table)
 */
-void bandDown() {
-  // save the current frequency for the band
-  band[bandIdx].currentFreq = currentFrequency;
-  band[bandIdx].currentStepIdx = idxStep;
-  if (bandIdx > 0) {
-    bandIdx--;
-  } else {
-    bandIdx = lastBand;
-  }
-  useBand();
-}
+void bandDown() { bandChange(false); }
 
 /*
    This function loads the contents of the ssb_patch_content array into the CI (Si4735) and starts the radio on
@@ -1308,7 +1710,7 @@ void bandDown() {
 */
 void loadSSB() {
   oled.setCursor(0, 2);
-  oled.print("  Switching to SSB  ");
+  oled.print(F("  Switching to SSB  "));
   // si4735.setI2CFastModeCustom(700000); // It is working. Faster, but I'm not sure if it is safe.
   si4735.setI2CFastModeCustom(500000);
   si4735.queryLibraryId();  // Is it really necessary here? I will check it.
@@ -1334,18 +1736,32 @@ void applyPendingTune() {
   si4735.setFrequency(currentFrequency);
 }
 
-void stepCurrentFrequency(int8_t direction) {
-  uint16_t step = tabStep[idxStep];
+void stepCurrentFrequency(int8_t direction, uint8_t mult) {
+  uint16_t step = tabStep[idxStep] * mult;
   if (direction > 0) {
-    if (currentFrequency >= band[bandIdx].maximumFreq)
+    if (currentFrequency + step > band[bandIdx].maximumFreq)
       currentFrequency = band[bandIdx].minimumFreq;
     else
       currentFrequency += step;
   } else {
-    if (currentFrequency <= band[bandIdx].minimumFreq)
+    if (currentFrequency < band[bandIdx].minimumFreq + step)
       currentFrequency = band[bandIdx].maximumFreq;
     else
       currentFrequency -= step;
+  }
+}
+
+void applyFmStereo() {
+  if (currentMode != FM) return;
+  if (fmStereoMode == 2) {
+    si4735.setFmBlendMonoThreshold(127);
+    si4735.setFmBlendStereoThreshold(127);
+  } else if (fmStereoMode == 1) {
+    si4735.setFmBlendMonoThreshold(0);
+    si4735.setFmBlendStereoThreshold(0);
+  } else {
+    si4735.setFmBlendMonoThreshold(20);
+    si4735.setFmBlendStereoThreshold(49);
   }
 }
 
@@ -1357,48 +1773,57 @@ void stepCurrentFrequency(int8_t direction) {
 void useBand() {
   tunePending = false;  // useBand() tunes the SI473x itself
   cleanBfoRdsInfo();
-  if (band[bandIdx].bandType == FM_BAND_TYPE) {
+  Band &b = band[bandIdx];
+  uint16_t stp = tabStep[b.currentStepIdx];
+  uint8_t bt = b.bandType;
+  si4735.setTuneFrequencyAntennaCapacitor(bt == SW_BAND_TYPE);
+  if (bt == FM_BAND_TYPE) {
     currentMode = FM;
-    si4735.setTuneFrequencyAntennaCapacitor(0);
-    si4735.setFM(band[bandIdx].minimumFreq, band[bandIdx].maximumFreq, band[bandIdx].currentFreq, tabStep[band[bandIdx].currentStepIdx]);
-    si4735.setSeekFmLimits(band[bandIdx].minimumFreq, band[bandIdx].maximumFreq);
+    si4735.setFM(b.minimumFreq, b.maximumFreq, b.currentFreq, stp);
+    si4735.setSeekFmLimits(b.minimumFreq, b.maximumFreq);
     si4735.setSeekFmSpacing(1);
     bfoOn = ssbLoaded = false;
     si4735.setRdsConfig(3, 3, 3, 3, 3);
     si4735.setFifoCount(1);
-    bwIdxFM = band[bandIdx].bandwidthIdx;
+    bwIdxFM = b.bandwidthIdx;
+    if (bwIdxFM > 4) bwIdxFM = 0;
     si4735.setFmBandwidth(bandwidthFM[bwIdxFM].idx);
+    applyFmStereo();
   } else {
-    if (band[bandIdx].bandType == MW_BAND_TYPE || band[bandIdx].bandType == LW_BAND_TYPE)
-      si4735.setTuneFrequencyAntennaCapacitor(0);
-    else
-      si4735.setTuneFrequencyAntennaCapacitor(1);
+    uint8_t wanted = b.lastMode;
+    if (wanted != LSB && wanted != USB) wanted = AM;
+    bwIdxSSB = b.bwIdxSSB;
+    if (bwIdxSSB > 5) bwIdxSSB = 4;
 
-    if (ssbLoaded) {
-      si4735.setSSB(band[bandIdx].minimumFreq, band[bandIdx].maximumFreq, band[bandIdx].currentFreq, tabStep[band[bandIdx].currentStepIdx], currentMode);
+    if (wanted == AM) {
+      currentMode = AM;
+      bfoOn = false;
+      ssbLoaded = false;
+      si4735.setAM(b.minimumFreq, b.maximumFreq, b.currentFreq, stp);
+      si4735.setAutomaticGainControl((disableAgc = (agcIdx > 0)), agcNdx);
+      si4735.setAmSoftMuteMaxAttenuation(smIdx);
+      bwIdxAM = b.bandwidthIdx;
+      if (bwIdxAM > maxFilterAM) bwIdxAM = 4;
+      si4735.setBandwidth(bandwidthAM[bwIdxAM].idx, 1);
+    } else {
+      if (!ssbLoaded) loadSSB();
+      currentMode = wanted;
+      currentBFO = b.lastBfo;
+      si4735.setSSB(b.minimumFreq, b.maximumFreq, b.currentFreq, stp, currentMode);
       si4735.setSSBAutomaticVolumeControl(1);
       si4735.setSsbSoftMuteMaxAttenuation(0);  // Disable Soft Mute for SSB
-      bwIdxSSB = band[bandIdx].bandwidthIdx;
       si4735.setSSBAudioBandwidth(bandwidthSSB[bwIdxSSB].idx);
+      si4735.setSSBSidebandCutoffFilter(bwIdxSSB >= 3);
       si4735.setSSBBfo(currentBFO);
-    } else {
-      currentMode = AM;
-      si4735.setAM(band[bandIdx].minimumFreq, band[bandIdx].maximumFreq, band[bandIdx].currentFreq, tabStep[band[bandIdx].currentStepIdx]);
-      si4735.setAutomaticGainControl((disableAgc = (agcIdx > 0)), agcNdx);
-      si4735.setAmSoftMuteMaxAttenuation(smIdx);  // // Disable Soft Mute for AM
-      bwIdxAM = band[bandIdx].bandwidthIdx;
-      si4735.setBandwidth(bandwidthAM[bwIdxAM].idx, 1);
-      bfoOn = false;
     }
-    si4735.setSeekAmLimits(band[bandIdx].minimumFreq, band[bandIdx].maximumFreq);                                        // Consider the range all defined current band
-    si4735.setSeekAmSpacing((tabStep[band[bandIdx].currentStepIdx] > 10) ? 10 : tabStep[band[bandIdx].currentStepIdx]);  // Max 10kHz for spacing
-
+    si4735.setSeekAmLimits(b.minimumFreq, b.maximumFreq);
+    si4735.setSeekAmSpacing(stp > 10 ? 10 : stp);
     si4735.setAvcAmMaxGain(avcIdx);
   }
-  //delay(100);
-  //oled.clear();
-  currentFrequency = band[bandIdx].currentFreq;
-  idxStep = band[bandIdx].currentStepIdx;
+  currentFrequency = b.currentFreq;
+  idxStep = b.currentStepIdx;
+  b.lastMode = currentMode;
+  b.lastBfo = currentBFO;
   showStatus();
   resetEepromDelay();
 }
@@ -1428,30 +1853,27 @@ void doStep(int8_t v) {
 /**
    Changes the volume based on encoder rotation
 */
+void applyVolume() {
+  si4735.setVolume((isMuted || sqlMuted) ? 0 : volume);
+}
+
 void doVolume(int8_t v) {
   bool wasMuted = isMuted;
-  if (isMuted) {
-    si4735.setVolume(muteVolume);
-    isMuted = false;
+  if (isMuted) isMuted = false;
+  if (v > 0) {
+    if (volume < 63) volume++;
+  } else {
+    if (volume > 0) volume--;
   }
-  if (v == 1)
-    si4735.volumeUp();
-  else
-    si4735.volumeDown();
+  applyVolume();
   if (wasMuted)
     saveAllReceiverInformation();
   showVolume();
 }
 
 void toggleMute() {
-  if (isMuted) {
-    si4735.setVolume(muteVolume);
-    isMuted = false;
-  } else {
-    muteVolume = si4735.getVolume();
-    si4735.setVolume(0);
-    isMuted = true;
-  }
+  isMuted = !isMuted;
+  applyVolume();
   saveAllReceiverInformation();
   showVolume();
 }
@@ -1460,11 +1882,7 @@ void toggleMute() {
    Switches the AGC/Attenuation based on encoder rotation
 */
 void doAttenuation(int8_t v) {
-  agcIdx = (v == 1) ? agcIdx + 1 : agcIdx - 1;
-  if (agcIdx < 0)
-    agcIdx = 37;
-  else if (agcIdx > 37)
-    agcIdx = 0;
+  agcIdx = adjWrap((uint8_t *)&agcIdx, (v == 1) ? 1 : -1, 37);
 
   disableAgc = (agcIdx > 0);  // if true, disable AGC; esle, AGC is enable
 
@@ -1485,11 +1903,7 @@ void doAttenuation(int8_t v) {
 */
 void doSoftMute(int8_t v) {
   if (currentMode != FM) {
-    smIdx = (v == 1) ? smIdx + 1 : smIdx - 1;
-    if (smIdx > 32)
-      smIdx = 0;
-    else if (smIdx < 0)
-      smIdx = 32;
+    smIdx = adjWrap((uint8_t *)&smIdx, (v == 1) ? 1 : -1, 32);
     si4735.setAmSoftMuteMaxAttenuation(smIdx);
 
     showSoftMute();
@@ -1498,60 +1912,21 @@ void doSoftMute(int8_t v) {
 }
 
 /**
-   Automatic Volume Control
-*/
-void doAvc(int8_t v) {
-  if (currentMode != FM) {
-    avcIdx = (v == 1) ? avcIdx + 2 : avcIdx - 2;
-    if (avcIdx > 90)
-      avcIdx = 12;
-    else if (avcIdx < 12)
-      avcIdx = 90;
-
-    si4735.setAvcAmMaxGain(avcIdx);
-    showAvc();
-    delay(MIN_ELAPSED_TIME);  // waits a little more for releasing the button.
-  }
-}
-
-
-/**
    Switches the bandwidth based on encoder rotation
 */
 void doBandwidth(uint8_t v) {
-  if (currentMode == LSB || currentMode == USB) {
-    bwIdxSSB = (v == 1) ? bwIdxSSB + 1 : bwIdxSSB - 1;
-
-    if (bwIdxSSB > 5)
-      bwIdxSSB = 0;
-    else if (bwIdxSSB < 0)
-      bwIdxSSB = 5;
-
-    band[bandIdx].bandwidthIdx = bwIdxSSB;
-
+  int8_t d = (v == 1) ? 1 : -1;
+  if (isSsb()) {
+    bwIdxSSB = adjWrap((uint8_t *)&bwIdxSSB, d, 5);
+    band[bandIdx].bwIdxSSB = bwIdxSSB;
     si4735.setSSBAudioBandwidth(bandwidthSSB[bwIdxSSB].idx);
-    // If audio bandwidth selected is about 2 kHz or below, it is recommended to set Sideband Cutoff Filter to 0.
-    if (bandwidthSSB[bwIdxSSB].idx == 0 || bandwidthSSB[bwIdxSSB].idx == 4 || bandwidthSSB[bwIdxSSB].idx == 5)
-      si4735.setSSBSidebandCutoffFilter(0);
-    else
-      si4735.setSSBSidebandCutoffFilter(1);
+    si4735.setSSBSidebandCutoffFilter(bwIdxSSB >= 3);
   } else if (currentMode == AM) {
-    bwIdxAM = (v == 1) ? bwIdxAM + 1 : bwIdxAM - 1;
-
-    if (bwIdxAM > maxFilterAM)
-      bwIdxAM = 0;
-    else if (bwIdxAM < 0)
-      bwIdxAM = maxFilterAM;
-
+    bwIdxAM = adjWrap((uint8_t *)&bwIdxAM, d, maxFilterAM);
     band[bandIdx].bandwidthIdx = bwIdxAM;
     si4735.setBandwidth(bandwidthAM[bwIdxAM].idx, 1);
   } else {
-    bwIdxFM = (v == 1) ? bwIdxFM + 1 : bwIdxFM - 1;
-    if (bwIdxFM > 4)
-      bwIdxFM = 0;
-    else if (bwIdxFM < 0)
-      bwIdxFM = 4;
-
+    bwIdxFM = adjWrap((uint8_t *)&bwIdxFM, d, 4);
     band[bandIdx].bandwidthIdx = bwIdxFM;
     si4735.setFmBandwidth(bandwidthFM[bwIdxFM].idx);
   }
@@ -1570,13 +1945,13 @@ void formatStationFrequency(uint16_t freq, char *out) {
   if (band[bandIdx].bandType == FM_BAND_TYPE) {
     // MHz with one decimal, e.g. "105.7" (5 chars fit the big font cell)
     char tmp[8];
-    convertToChar(freq, tmp, 5, 3, '.');
+    convertToChar(freq, tmp, true);
     for (uint8_t i = 0; i < 5; i++)
       out[i] = tmp[i];
     out[5] = '\0';
   } else {
     // kHz integer, e.g. "  810" or "19000"
-    convertToChar(freq, out, 5, 0, '.');
+    convertToChar(freq, out, false);
   }
 }
 
@@ -1585,12 +1960,11 @@ void drawStationCell(uint8_t idx) {
   uint8_t col = idx % 3;
   uint8_t row = idx / 3;
   formatStationFrequency(readSavedStation(bandIdx, idx), txt);
-  oled.setFont(FONT8X16ATARI);
-  oled.setCursor(col * 44, row * 2);
+  oled.setFont(FONT6X8);
+  oled.setCursor(col * 42 + 6, row * 2);
   oled.invertOutput(idx == stationMenuIdx);
   oled.print(txt);
   oled.invertOutput(false);
-  oled.setFont(FONT6X8);
 }
 
 void showStationMenu() {
@@ -1605,41 +1979,43 @@ void enterStationMenu() {
   encoderCount = 0;
   stationMenuIdx = 0;
   stationMenuActive = true;
-  stationMenuTimer = millis();
+  stamp(&stationMenuTimer);
   showStationMenu();
 }
 
 void saveCurrentStation() {
-  writeSavedStation(bandIdx, stationMenuIdx, currentFrequency);
+  writeSavedStation(bandIdx, stationMenuIdx, currentFrequency, currentMode, currentBFO);
   saveAllReceiverInformation();  // Also stores app_id if EEPROM was empty/reset
   drawStationCell(stationMenuIdx);
-  stationMenuTimer = millis();
+  stamp(&stationMenuTimer);
 }
 
 void selectStationPreset(uint8_t idx) {
-  uint16_t freq = readSavedStation(bandIdx, idx);
-  if (freq == EMPTY_STATION) {
-    stationMenuTimer = millis();  // Nothing stored in this cell
+  uint16_t freq;
+  uint8_t mode;
+  int16_t bfo;
+  if (!readSavedStationData(bandIdx, idx, &freq, &mode, &bfo)) {
+    stamp(&stationMenuTimer);  // Nothing stored in this cell
     return;
   }
+  markBack();
   stationMenuActive = false;
   encoderCount = 0;
   band[bandIdx].currentFreq = freq;
+  band[bandIdx].lastMode = mode;
+  band[bandIdx].lastBfo = bfo;
+  currentBFO = bfo;
   oled.clear();
   useBand();
   showBatt();
-  elapsedRSSI = millis();
-  countRSSI = 0;
+  saveAllReceiverInformation();
+  rssiPulse();
 }
 
 void closeStationMenu() {
   stationMenuActive = false;
   encoderCount = 0;
-  oled.clear();
-  showStatus();
-  showBatt();
-  elapsedRSSI = millis();
-  countRSSI = 0;
+  showHome();
 }
 
 /**
@@ -1654,7 +2030,6 @@ void disableCommand(bool *b, bool value, void (*showFunction)()) {
     cmdBw = false;
     cmdBand = false;
     cmdSoftMute = false;
-    cmdAvc = false;
     stepBfo = false;
     // Restore the permanent SM indicator (left of line 1)
     showSoftMute();
@@ -1670,8 +2045,461 @@ void disableCommand(bool *b, bool value, void (*showFunction)()) {
   if (showFunction != NULL)  //  show the desired status only if it is necessary.
     showFunction();
 
-  elapsedRSSI = millis();
-  countRSSI = 0;
+  rssiPulse();
+}
+
+uint8_t batteryTenths() {
+  // ~adc * 6.4375 mV (calibrated 500..643 -> ~3.22..4.14 V), returned in 0.1 V
+  uint16_t v = battAdc > 643 ? 643 : battAdc;
+  return (v * 66u) >> 10;
+}
+
+void checkLowBattery() {
+  if (battPercent <= LOW_BATT_PCT) {
+    if (!lowBattWarned) {
+      lowBattWarned = true;
+      showMessage("LOW BAT");
+    }
+  } else {
+    lowBattWarned = false;
+  }
+}
+
+/* ---------- Settings menu (long press MODE) ---------- */
+
+const char menuLabels[] PROGMEM = "SQL\0SCAN BAND\0SCAN PRESET\0SLEEP\0BRIGHT\0DIM\0AVC\0FM\0METER\0BATTERY\0LOCK\0EXIT";
+const char menuSuffix[] PROGMEM = "\0\0\0m\0s\0\0\0\0\0\0";
+
+// Рисует одну строку меню в строке y (0..3) с курсором в начале
+void drawMenuRow(uint8_t item, uint8_t y) {
+  oled.fill(0, y, 128);              // очистить строку
+  if (item >= MENU_COUNT) return;
+
+  oled.setCursor(0, y);              // ВАЖНО: позиционируем курсор по Y
+  oled.invertOutput(menuEdit && item == menuIdx);
+  oled.print((!menuEdit && item == menuIdx) ? '>' : ' ');
+
+  const char *p = menuLabels;
+  for (uint8_t k = 0; k < item; k++)
+    while (pgm_read_byte(p++)) {}
+
+  char c;
+  while ((c = pgm_read_byte(p++)))
+    oled.print(c);
+  oled.print(' ');
+
+  switch (item) {
+    case MENU_FM:
+      oled.print(fmStereoMode == 0 ? F("AUTO") : (fmStereoMode == 1 ? F("STEREO") : F("MONO")));
+      break;
+    case MENU_METER:
+      oled.print(smeterMode ? F("S-UNIT") : F("BARS"));
+      break;
+    case MENU_BAT: {
+      oled.print(battPercent);
+      oled.print('%');
+      oled.print(' ');
+      uint8_t t = batteryTenths();
+      uint8_t whole = 3;
+      if (t >= 40) { whole = 4; t -= 40; }
+      else t = t > 30 ? t - 30 : 0;
+      oled.print(whole);
+      oled.print('.');
+      oled.print(t);
+      oled.print('V');
+      break;
+    }
+    case MENU_LOCK:
+      oled.print(keyLocked ? F("ON") : F("OFF"));
+      break;
+    case MENU_SCAN: case MENU_PSCAN: case MENU_EXIT:
+      break;
+    default: {
+      uint16_t v;
+      char suf = pgm_read_byte(&menuSuffix[item]);
+      if (item == MENU_SQL) v = sqlThreshold;
+      else if (item == MENU_SLEEP) v = sleepMinutesTab[sleepIdx];
+      else if (item == MENU_BRIGHT) v = brightnessIdx + 1;
+      else if (item == MENU_DIM) v = dimTimeoutTab[dimIdx];
+      else v = avcIdx;
+      if (!v) oled.print(F("OFF"));
+      else {
+        oled.print(v);
+        if (suf) oled.print(suf);
+      }
+    }
+  }
+  oled.invertOutput(false);
+}
+
+void drawMenu() {
+  oled.setFont(FONT6X8);
+  for (uint8_t r = 0; r < 4; r++) {
+    uint8_t item = menuTop + r;
+    if (item < MENU_COUNT) drawMenuRow(item, r);
+    else oled.fill(0, r, 128);
+  }
+}
+
+void closeMenu() {
+  menuActive = false;
+  menuEdit = false;
+  encoderCount = 0;
+  oled.invertOutput(false);
+  showHome();
+  saveAllReceiverInformation();
+  touch();
+}
+
+void openMenu() {
+  pendingClick = false;
+  applyPendingTune();
+  disableCommand(NULL, false, NULL);
+  menuActive = true;
+  menuEdit = false;
+  menuIdx = MENU_SQL;
+  menuTop = 0;
+  stamp(&menuTimer);
+  encoderCount = 0;
+  oled.clear();
+  drawMenu();
+}
+
+__attribute__((noinline)) uint8_t adjWrap(uint8_t *p, int8_t d, uint8_t hi) {
+  int8_t v = (int8_t)*p + d;
+  if (v < 0) v = hi; else if (v > (int8_t)hi) v = 0;
+  *p = v;
+  return v;
+}
+
+__attribute__((noinline)) uint8_t adjClamp(uint8_t *p, int8_t d, uint8_t lo, uint8_t hi, uint8_t stp) {
+  int8_t v = (int8_t)*p + d * stp;
+  if (v < (int8_t)lo) v = lo; else if (v > (int8_t)hi) v = hi;
+  *p = v;
+  return v;
+}
+
+void menuAdjust(int8_t d) {
+  switch (menuIdx) {
+    case MENU_SQL:
+      adjClamp(&sqlIdx, d, 0, 20, 1);
+      sqlThreshold = sqlIdx * 2;
+      if (sqlThreshold == 0) sqlMuted = false;
+      applyVolume();
+      break;
+    case MENU_SLEEP:
+      adjWrap(&sleepIdx, d, 6);
+      sleepActive = sleepMinutesTab[sleepIdx] != 0;
+      sleepEndTime = millis() + sleepMsTab[sleepIdx];
+      break;
+    case MENU_BRIGHT:
+      adjWrap(&brightnessIdx, d, 7);
+      brightVal = 24 + brightnessIdx * 33;
+      screenDimmed = false;
+      oled.setContrast(brightVal);
+      touch();
+      break;
+    case MENU_DIM:
+      adjWrap(&dimIdx, d, 3);
+      if (dimIdx == 0 && screenDimmed) {
+        screenDimmed = false;
+        oled.setContrast(brightVal);
+      }
+      touch();
+      break;
+    case MENU_AVC:
+      adjClamp((uint8_t *)&avcIdx, d, 12, 90, 2);
+      if (currentMode != FM) si4735.setAvcAmMaxGain(avcIdx);
+      break;
+    case MENU_FM:
+      adjWrap(&fmStereoMode, d, 2);
+      applyFmStereo();
+      break;
+    case MENU_METER:
+      smeterMode = 1 - smeterMode;
+      showRSSI();
+      break;
+  }
+  drawMenu();
+}
+
+void startScan(bool preset);
+
+void menuActivate() {
+  switch (menuIdx) {
+    case MENU_SCAN:
+      closeMenu();
+      startScan(false);
+      return;
+    case MENU_PSCAN:
+      closeMenu();
+      startScan(true);
+      return;
+    case MENU_LOCK:
+      keyLocked = true;
+      closeMenu();
+      showMessage("LOCKED");
+      return;
+    case MENU_EXIT:
+      closeMenu();
+      return;
+    case MENU_BAT:
+      showBatt();
+      drawMenu();
+      return;
+    default:
+      menuEdit = true;
+      drawMenu();
+      return;
+  }
+}
+
+void menuHandle(uint8_t ev) {
+  if (ev == BUTTONEVENT_FIRSTLONGPRESS) {
+    closeMenu();
+    return;
+  }
+  if (ev == BUTTONEVENT_SHORTPRESS) {
+    if (menuEdit) {
+      menuEdit = false;
+      drawMenu();
+    } else {
+      menuActivate();
+    }
+  }
+  if (encoderCount != 0) {
+    int8_t d = encoderCount > 0 ? 1 : -1;
+    encoderCount = 0;
+    if (menuEdit) {
+      menuAdjust(d);
+    } else {
+      int v = (int)menuIdx + d;
+      if (v < 0) v = MENU_COUNT - 1; else if (v >= MENU_COUNT) v = 0;
+      menuIdx = v;
+      if (menuIdx < menuTop) menuTop = menuIdx;
+      else if (menuIdx >= menuTop + 4) menuTop = menuIdx - 3;
+      drawMenu();
+    }
+    stamp(&menuTimer);
+  }
+}
+
+/* ---------- Band and preset scanner (blocking, stop by any button) ---------- */
+
+bool anyButtonDown() {
+  return !(PINB & 0x0F) || !(PIND & 0xF0) || !(PINC & 0x01);
+}
+
+__attribute__((noinline)) void pollButtons() {
+  btn_Bandwidth.checkEvent(buttonEvent);
+  btn_BandUp.checkEvent(buttonEvent);
+  btn_BandDn.checkEvent(buttonEvent);
+  btn_VolumeUp.checkEvent(buttonEvent);
+  btn_VolumeDn.checkEvent(buttonEvent);
+  btn_AGC.checkEvent(buttonEvent);
+  btn_Step.checkEvent(buttonEvent);
+}
+
+__attribute__((noinline)) void showHome() {
+  oled.clear();
+  showStatus();
+  showBatt();
+  rssiPulse();
+}
+
+__attribute__((noinline)) void volumeTimeout() {
+  if (volumeDisplayActive && (millis() - volumeDisplayStarted) >= VOLUME_DISPLAY_TIME) {
+    if (cmdVolume) disableCommand(NULL, false, NULL);
+    if (isMuted && !overlayShowsMessage) showVolume();
+    else {
+      oled.clear();          // полностью очистить экран
+      showStatus();          // перерисовать всё: частоту, band, step, bw, AGC, SM, RSSI
+      showBatt();            // и батарею
+    }
+    volumeDisplayActive = false;
+    overlayShowsMessage = false;
+  }
+}
+
+void encoderSingleClick() {
+  if (cmdActive()) {
+    disableCommand(NULL, false, NULL);
+  } else if (isSsb()) {
+    applyPendingTune();
+    bfoOn = !bfoOn;
+    if (bfoOn)
+      showBFO();
+    showStatus();
+    disableCommand(NULL, false, NULL);
+  } else if (currentMode == FM || currentMode == AM) {
+    startScan(false);   // программный поиск вместо аппаратного seek
+  }
+}
+
+void scanFinish() {
+  encoderCount = 0;
+  tunePending = false;
+  applyVolume();
+  showHome();
+  saveAllReceiverInformation();
+  touch();
+}
+
+void startScan(bool preset) {
+  applyPendingTune();
+  markBack();
+  pendingClick = false;
+  uint16_t start = currentFrequency;
+  uint8_t startMode = currentMode;
+  int16_t startBfo = currentBFO;
+  bool found = false, stopped = false;
+  if (!preset) {
+    uint16_t minF = band[bandIdx].minimumFreq, maxF = band[bandIdx].maximumFreq;
+    uint16_t step = (band[bandIdx].bandType == FM_BAND_TYPE) ? 10 : tabStep[idxStep];
+    if (!step) step = 1;
+    uint8_t th = sqlThreshold ? sqlThreshold : DEFAULT_SCAN_RSSI;
+    si4735.setVolume(0);  // keep the scanner silent
+    oled.clear();
+    showStatus();
+    oled.setCursor(0, 2);
+    oled.print(F("SEARCH"));
+    bool wrapped = false;
+    uint16_t f = start;
+    do {
+      f += step;
+      if (f > maxF) { f = minF; wrapped = true; }
+      currentFrequency = f;
+      si4735.setFrequency(f);
+      showFrequency();
+      delay(SCAN_DWELL_MS);
+      if (anyButtonDown() || encoderCount) { stopped = true; break; }
+      si4735.getCurrentReceivedSignalQuality();
+      rssi = si4735.getCurrentRSSI();
+      if (rssi >= th) { found = true; break; }
+    } while (!(wrapped && f >= start));
+  } else {
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < STATIONS_PER_BAND; i++)
+      if (readSavedStation(bandIdx, i) != EMPTY_STATION) n++;
+    if (!n) {
+      showMessage("NO PRE");
+      return;
+    }
+    uint8_t slot = STATIONS_PER_BAND - 1;
+    uint8_t visited = 0;
+    while (visited < n) {
+      uint16_t freq;
+      uint8_t mode;
+      int16_t bfo;
+      do {
+        if (++slot >= STATIONS_PER_BAND) slot = 0;
+      } while (!readSavedStationData(bandIdx, slot, &freq, &mode, &bfo));
+      band[bandIdx].currentFreq = freq;
+      band[bandIdx].lastMode = mode;
+      band[bandIdx].lastBfo = bfo;
+      currentBFO = bfo;
+      useBand();
+      oled.setCursor(0, 2);
+      oled.print(F("PRESET "));
+      oled.print(slot + 1);
+      uint32_t t0 = millis();
+      while ((millis() - t0) < PRESET_SCAN_DWELL_MS) {
+        if (anyButtonDown() || encoderCount) { stopped = true; break; }
+        delay(20);
+      }
+      visited++;
+      if (stopped) break;
+    }
+  }
+  if (!found && !stopped) {
+    currentFrequency = start;
+    if (preset) {
+      band[bandIdx].currentFreq = start;
+      band[bandIdx].lastMode = startMode;
+      band[bandIdx].lastBfo = startBfo;
+      currentBFO = startBfo;
+      useBand();
+    } else {
+      si4735.setFrequency(start);
+    }
+  }
+  if (found) sqlMuted = false;
+  scanFinish();
+  if (found) showMessage("FOUND");
+  else if (!stopped) showMessage(preset ? "SCANEND" : "NO SIG");
+}
+
+/* ---------- Sleep timer ---------- */
+
+EMPTY_INTERRUPT(PCINT0_vect)
+EMPTY_INTERRUPT(PCINT1_vect)
+EMPTY_INTERRUPT(PCINT2_vect)
+
+void enterSleep() {
+  sleepActive = false;
+  sleepIdx = 0;
+  applyPendingTune();
+  si4735.setVolume(0);
+  si4735.powerDown();
+  oled.off();
+  delay(100);
+  PCMSK0 = 0x0F;  // D8..D11
+  PCMSK1 = 0x01;  // A0 (encoder button)
+  PCMSK2 = 0xF0;  // D4..D7
+  PCIFR |= (1 << PCIF0) | (1 << PCIF1) | (1 << PCIF2);
+  PCICR |= (1 << PCIE0) | (1 << PCIE1) | (1 << PCIE2);
+  set_sleep_mode(SLEEP_MODE_PWR_DOWN);
+  sleep_enable();
+  sleep_mode();
+  sleep_disable();
+  PCICR = 0;
+  PCMSK0 = PCMSK1 = PCMSK2 = 0;
+  // Wake up: reinitialize display and radio
+  oled.on();
+  screenDimmed = false;
+  oled.setContrast(brightContrast());
+  ssbLoaded = false;
+  bfoOn = false;
+  encoderCount = 0;
+  si4735.radioPowerUp();
+  delay(500);
+  useBand();
+  previousFrequency = currentFrequency;
+  applyVolume();
+  showHome();
+  touch();
+  stamp(&elapsedBatt);
+}
+
+/* ---------- Back (A/B) and single encoder click ---------- */
+
+void goBack() {
+  if (!backValid) return;
+  applyPendingTune();
+  band[bandIdx].currentFreq = currentFrequency;
+  band[bandIdx].lastMode = currentMode;
+  band[bandIdx].lastBfo = currentBFO;
+  uint8_t oldBand = bandIdx;
+  uint8_t oldMode = currentMode;
+  uint16_t oldFreq = currentFrequency;
+  int16_t oldBfo = currentBFO;
+  bandIdx = backSt.band;
+  band[bandIdx].lastMode = backSt.mode;
+  band[bandIdx].lastBfo = backSt.bfo;
+  band[bandIdx].currentFreq = backSt.freq;
+  backSt.band = oldBand;
+  backSt.mode = oldMode;
+  backSt.freq = oldFreq;
+  backSt.bfo = oldBfo;
+  oled.clear();
+  useBand();
+  showMessage("A/B");
+  saveAllReceiverInformation();
+  rssiPulse();
+}
+
+__attribute__((noinline)) bool cmdActive() {
+  return cmdVolume || cmdAgcAtt || cmdStep || cmdBw || cmdBand || cmdSoftMute;
 }
 
 void loop() {
@@ -1689,17 +2517,50 @@ void loop() {
 #endif
   // Encoder push button event (short/long press)
   uint8_t encoderButtonEvent = btn_Encoder.checkEvent(buttonEvent);
+  if (encoderButtonEvent || encoderCount)
+    inputActivity();
+
+  // Sleep timer expiry
+  if (sleepActive && (millis() >= sleepEndTime)) {
+    enterSleep();
+    return;
+  }
+
+  // Key lock: only long MODE unlocks
+  if (keyLocked) {
+    uint8_t modeEv = btn_Mode.checkEvent(modeEvent);
+    pollButtons();
+    encoderCount = 0;
+    if (modeEv == BUTTONEVENT_FIRSTLONGPRESS) {
+      keyLocked = false;
+      showMessage("UNLOCK");
+    } else if (encoderButtonEvent == BUTTONEVENT_SHORTPRESS) {
+      showMessage("LOCKED");
+    }
+    volumeTimeout();
+    delay(10);
+    return;
+  }
+
+  // Settings menu
+  if (menuActive) {
+    uint8_t modeEv = btn_Mode.checkEvent(modeEvent);
+    pollButtons();
+    if (modeEv == BUTTONEVENT_FIRSTLONGPRESS) {
+      closeMenu();
+      return;
+    }
+    menuHandle(encoderButtonEvent);
+    if (menuActive && (millis() - menuTimer) >= MENU_TIMEOUT)
+      closeMenu();
+    delay(10);
+    return;
+  }
 
   // Saved stations menu
   if (stationMenuActive) {
     // Poll and ignore the other buttons while the menu is open
-    btn_Bandwidth.checkEvent(buttonEvent);
-    btn_BandUp.checkEvent(buttonEvent);
-    btn_BandDn.checkEvent(buttonEvent);
-    btn_VolumeUp.checkEvent(buttonEvent);
-    btn_VolumeDn.checkEvent(buttonEvent);
-    btn_AGC.checkEvent(buttonEvent);
-    btn_Step.checkEvent(buttonEvent);
+    pollButtons();
     btn_Mode.checkEvent(buttonEvent);
 
     if (encoderButtonEvent == BUTTONEVENT_FIRSTLONGPRESS) {
@@ -1713,14 +2574,16 @@ void loop() {
     if (stationMenuActive && encoderCount != 0) {
       // Rotate encoder to move selection around the 3 x 2 grid
       uint8_t prevIdx = stationMenuIdx;
-      if (encoderCount > 0)
-        stationMenuIdx = (stationMenuIdx + 1) % STATIONS_PER_BAND;
-      else
-        stationMenuIdx = (stationMenuIdx + STATIONS_PER_BAND - 1) % STATIONS_PER_BAND;
+      if (encoderCount > 0) {
+        if (++stationMenuIdx >= STATIONS_PER_BAND) stationMenuIdx = 0;
+      } else {
+        if (stationMenuIdx == 0) stationMenuIdx = STATIONS_PER_BAND - 1;
+        else stationMenuIdx--;
+      }
       encoderCount = 0;
       drawStationCell(prevIdx);
       drawStationCell(stationMenuIdx);
-      stationMenuTimer = millis();
+      stamp(&stationMenuTimer);
     }
 
     if (stationMenuActive && (millis() - stationMenuTimer) >= STATION_MENU_TIMEOUT) {
@@ -1732,6 +2595,7 @@ void loop() {
 
   // Long press on the encoder opens the saved stations menu
   if (encoderButtonEvent == BUTTONEVENT_FIRSTLONGPRESS) {
+    pendingClick = false;
     enterStationMenu();
     delay(10);
     return;
@@ -1739,6 +2603,7 @@ void loop() {
 
   // Check if the encoder has moved.
   if (encoderCount != 0) {
+    inputActivity();
     if (cmdVolume)
       doVolume(encoderCount);
     else if (cmdAgcAtt)
@@ -1749,8 +2614,6 @@ void loop() {
       doBandwidth(encoderCount);
     else if (cmdSoftMute)
       doSoftMute(encoderCount);
-    else if (cmdAvc)
-      doAvc(encoderCount);
     else if (cmdBand) {
       if (encoderCount == 1)
         bandUp();
@@ -1762,16 +2625,22 @@ void loop() {
       previousFrequency = 0;  // Forces eeprom update
       showBFO();
     } else {
+      unsigned long now = millis();
+      if (now - lastEncTick < TUNE_ACCEL_MS) {
+        if (fastTicks < 200) fastTicks++;
+      } else {
+        fastTicks = 0;
+      }
+      lastEncTick = now;
       seekDirection = (encoderCount == 1) ? 1 : 0;
-      stepCurrentFrequency(seekDirection ? 1 : -1);
+      stepCurrentFrequency(seekDirection ? 1 : -1, fastTicks >= 3 ? 10 : 1);
       showFrequency();
       tunePending = true;
-      lastTuneStepTime = millis();
+      lastTuneStepTime = now;
     }
     encoderCount = 0;
     resetEepromDelay();  // if you moved the encoder, something was changed
-    elapsedRSSI = millis();
-    countRSSI = 0;
+    rssiPulse();
   }
 
   // Check button commands
@@ -1810,34 +2679,17 @@ void loop() {
       toggleMute();
   }
   if (encoderButtonEvent == BUTTONEVENT_SHORTPRESS) {
-    if (cmdVolume || cmdAgcAtt || cmdStep || cmdBw || cmdBand || cmdSoftMute || cmdAvc) {
+    if (cmdActive()) {
+      pendingClick = false;
       disableCommand(NULL, false, NULL);
-    } else if (currentMode == LSB || currentMode == USB) {
-      applyPendingTune();
-      bfoOn = !bfoOn;
-      if (bfoOn)
-        showBFO();
-      showStatus();
-      disableCommand(NULL, false, NULL);  // disable all command buttons
-    } else if (currentMode == FM || currentMode == AM) {
-      // Apply any deferred tuning before seeking from the displayed frequency
-      applyPendingTune();
-      // Jumps up or down one space
-      if (seekDirection)
-        si4735.frequencyUp();
-      else
-        si4735.frequencyDown();
-
-      si4735.seekStationProgress(showFrequencySeek, checkStopSeeking, seekDirection);
-      delay(30);
-      if (currentMode == FM) {
-        float f = round(si4735.getFrequency() / 10.0);
-        currentFrequency = (uint16_t)f * 10;  // adjusts band space from 1 (10kHz) to 10 (100 kHz)
-        si4735.setFrequency(currentFrequency);
-      } else {
-        currentFrequency = si4735.getFrequency();  //
-      }
-      showFrequency();
+    } else if (pendingClick && (millis() - pendingClickMs) < DOUBLE_CLICK_MS) {
+      pendingClick = false;
+      goBack();
+    } else if (backValid) {
+      pendingClick = true;
+      stamp(&pendingClickMs);
+    } else {
+      encoderSingleClick();
     }
   }
   if (BUTTONEVENT_SHORTPRESS == btn_AGC.checkEvent(agcEvent)) {
@@ -1854,9 +2706,9 @@ void loop() {
         // Enter step editing: frequency step
         stepBfo = false;
         disableCommand(&cmdStep, true, showStep);
-        if (currentMode == LSB || currentMode == USB)
+        if (isSsb())
           showBFO();  // redraw BFO line without highlight
-      } else if (!stepBfo && (currentMode == LSB || currentMode == USB)) {
+      } else if (!stepBfo && isSsb()) {
         // Switch from frequency step to BFO step editing
         disableCommand(&cmdStep, true, NULL);  // reset timeout and redraw unhighlighted
         stepBfo = true;
@@ -1866,15 +2718,20 @@ void loop() {
         // Turn step editing off
         stepBfo = false;
         disableCommand(&cmdStep, false, showStep);
-        if (currentMode == LSB || currentMode == USB)
+        if (isSsb())
           showBFO();
       }
     }
   }
-  if (BUTTONEVENT_SHORTPRESS == btn_Mode.checkEvent(modeEvent)) {
+  uint8_t modeButtonEvent = btn_Mode.checkEvent(modeEvent);
+  if (modeButtonEvent == BUTTONEVENT_FIRSTLONGPRESS) {
+    openMenu();
+    return;
+  }
+  if (modeButtonEvent == BUTTONEVENT_SHORTPRESS) {
     if (currentMode != FM) {
       if (currentMode == AM) {
-        // If you were in AM mode, it is necessary to load SSB patch (avery time)
+        // If you were in AM mode, it is necessary to load SSB patch (every time)
         loadSSB();
         currentMode = LSB;
       } else if (currentMode == LSB) {
@@ -1884,10 +2741,12 @@ void loop() {
         ssbLoaded = false;
         bfoOn = false;
       }
-      // Nothing to do if you are in FM mode
       band[bandIdx].currentFreq = currentFrequency;
       band[bandIdx].currentStepIdx = idxStep;
+      band[bandIdx].lastMode = currentMode;
+      band[bandIdx].lastBfo = currentBFO;
       useBand();
+      saveAllReceiverInformation();
     }
   }
 
@@ -1910,11 +2769,23 @@ void loop() {
       showRSSI();
     }
 
+    // Software squelch with hysteresis
+    if (sqlThreshold > 0) {
+      bool m = sqlMuted ? (newRssi < sqlThreshold + 3) : (newRssi < sqlThreshold);
+      if (m != sqlMuted) {
+        sqlMuted = m;
+        applyVolume();
+      }
+    } else if (sqlMuted) {
+      sqlMuted = false;
+      applyVolume();
+    }
+
     if (countRSSI++ > 3) {
       disableCommand(NULL, false, NULL);  // disable all command buttons
       countRSSI = 0;
     }
-    elapsedRSSI = millis();
+    rssiPulse();
   }
 
   if (currentMode == FM) {
@@ -1925,27 +2796,32 @@ void loop() {
   if (currentFrequency != previousFrequency) {
     if ((millis() - storeTime) > STORE_TIME) {
       saveAllReceiverInformation();
-      storeTime = millis();
+      stamp(&storeTime);
       previousFrequency = currentFrequency;
     }
   }
 
-  // Update battery status every 5 minutes
-  if ( (millis() - elapsedBatt ) > 300000)
+  // Update battery status once a minute
+  if ((millis() - elapsedBatt) > BATT_UPDATE_MS)
   {
      showBatt();
-     elapsedBatt = millis();
-  }  
-
-  if (volumeDisplayActive && (millis() - volumeDisplayStarted) >= VOLUME_DISPLAY_TIME) {
-    if (cmdVolume)
-      disableCommand(NULL, false, NULL);
-    if (isMuted)
-      showVolume();
-    else
-      showFrequency();
-    volumeDisplayActive = false;
+     checkLowBattery();
+     stamp(&elapsedBatt);
   }
+
+  // Automatic display dimming
+  if (dimIdx && !screenDimmed && (millis() - lastActivity) >= (unsigned long)dimTimeoutMs[dimIdx]) {
+    screenDimmed = true;
+    oled.setContrast(DIM_CONTRAST);
+  }
+
+  // Delayed single encoder click (double click = A/B back)
+  if (pendingClick && (millis() - pendingClickMs) >= DOUBLE_CLICK_MS) {
+    pendingClick = false;
+    encoderSingleClick();
+  }
+
+  volumeTimeout();
 
   delay(10);
 }
