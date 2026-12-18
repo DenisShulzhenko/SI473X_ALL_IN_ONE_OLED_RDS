@@ -331,12 +331,12 @@ bool eepromValid = false;   // True when EEPROM already holds valid data for thi
 #define MENU_TIMEOUT 20000UL
 #define DIM_CONTRAST 4
 #define DOUBLE_CLICK_MS 280
-#define TUNE_ACCEL_MS 40
+#define TUNE_ACCEL_MS 80
 #define BATT_UPDATE_MS 60000UL
 #define LOW_BATT_PCT 10
 #define SCAN_DWELL_MS 75
 #define PRESET_SCAN_DWELL_MS 5000UL
-#define DEFAULT_SCAN_RSSI 25
+#define DEFAULT_SCAN_RSSI 30
 
 #define MENU_SQL 0
 #define MENU_SCAN 1
