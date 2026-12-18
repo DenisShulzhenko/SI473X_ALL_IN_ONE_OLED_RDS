@@ -136,6 +136,7 @@ const uint16_t cmd_0x15_size = sizeof cmd_0x15;          // Array of lines where
 #define SSB 1
 
 #define STORE_TIME 10000  // Time of inactivity to make the current receiver status writable (10s / 10000 milliseconds).
+#define TUNE_DELAY 100    // Time of encoder inactivity (ms) before the accumulated frequency is sent to the SI473x.
 
 // Saved radio stations (presets)
 #define STATIONS_PER_BAND 6              // 6 stations per band (menu grid 3 x 2)
@@ -203,6 +204,10 @@ unsigned long stationMenuTimer = 0;
 // Some variables to check the SI4735 status
 uint16_t currentFrequency;
 uint16_t previousFrequency;
+// Deferred tuning: the display follows the encoder immediately, but the
+// SI473x is retuned once after the encoder stops moving.
+bool tunePending = false;
+unsigned long lastTuneStepTime = 0;
 // uint8_t currentStep = 1;
 uint8_t currentBFOStep = 25;
 
@@ -1314,11 +1319,39 @@ void loadSSB() {
 }
 
 /*
+   Deferred frequency tuning helpers.
+   Each encoder tick updates currentFrequency and the display only.
+   The accumulated frequency is applied to the SI473x after TUNE_DELAY ms
+   of inactivity, avoiding a tune/mute for every encoder tick.
+*/
+void applyPendingTune() {
+  if (!tunePending) return;
+  tunePending = false;
+  si4735.setFrequency(currentFrequency);
+}
+
+void stepCurrentFrequency(int8_t direction) {
+  uint16_t step = tabStep[idxStep];
+  if (direction > 0) {
+    if (currentFrequency >= band[bandIdx].maximumFreq)
+      currentFrequency = band[bandIdx].minimumFreq;
+    else
+      currentFrequency += step;
+  } else {
+    if (currentFrequency <= band[bandIdx].minimumFreq)
+      currentFrequency = band[bandIdx].maximumFreq;
+    else
+      currentFrequency -= step;
+  }
+}
+
+/*
    Switch the radio to current band.
    The bandIdx variable points to the current band.
    This function change to the band referenced by bandIdx (see table band).
 */
 void useBand() {
+  tunePending = false;  // useBand() tunes the SI473x itself
   cleanBfoRdsInfo();
   if (band[bandIdx].bandType == FM_BAND_TYPE) {
     currentMode = FM;
@@ -1563,6 +1596,7 @@ void showStationMenu() {
 }
 
 void enterStationMenu() {
+  applyPendingTune();
   disableCommand(NULL, false, NULL);
   encoderCount = 0;
   stationMenuIdx = 0;
@@ -1724,16 +1758,11 @@ void loop() {
       previousFrequency = 0;  // Forces eeprom update
       showBFO();
     } else {
-      if (encoderCount == 1) {
-        si4735.frequencyUp();
-        seekDirection = 1;
-      } else {
-        si4735.frequencyDown();
-        seekDirection = 0;
-      }
-      // Show the current frequency only if it has changed
-      currentFrequency = si4735.getFrequency();
+      seekDirection = (encoderCount == 1) ? 1 : 0;
+      stepCurrentFrequency(seekDirection ? 1 : -1);
       showFrequency();
+      tunePending = true;
+      lastTuneStepTime = millis();
     }
     encoderCount = 0;
     resetEepromDelay();  // if you moved the encoder, something was changed
@@ -1780,12 +1809,15 @@ void loop() {
     if (cmdVolume || cmdAgcAtt || cmdStep || cmdBw || cmdBand || cmdSoftMute || cmdAvc) {
       disableCommand(NULL, false, NULL);
     } else if (currentMode == LSB || currentMode == USB) {
+      applyPendingTune();
       bfoOn = !bfoOn;
       if (bfoOn)
         showBFO();
       showStatus();
       disableCommand(NULL, false, NULL);  // disable all command buttons
     } else if (currentMode == FM || currentMode == AM) {
+      // Apply any deferred tuning before seeking from the displayed frequency
+      applyPendingTune();
       // Jumps up or down one space
       if (seekDirection)
         si4735.frequencyUp();
@@ -1854,6 +1886,10 @@ void loop() {
       useBand();
     }
   }
+
+  // Apply the accumulated frequency once the encoder has been idle
+  if (tunePending && (millis() - lastTuneStepTime) >= TUNE_DELAY)
+    applyPendingTune();
 
   // Show RSSI status only if this condition has changed
   if ((millis() - elapsedRSSI) > MIN_ELAPSED_RSSI_TIME * 9)
