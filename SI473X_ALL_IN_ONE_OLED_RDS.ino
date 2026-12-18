@@ -1185,6 +1185,10 @@ void showBFO() {
   oled.print(currentBFO);
   oled.print("Hz ");
 
+  // Sideband indicator between the BFO value and the step indicator
+  oled.setCursor(98 - 18, 2);
+  oled.print(currentMode == USB ? "USB" : "LSB");
+
   oled.setCursor(98, 2);
   oled.clearToEOL();
   showStepRight(2, currentBFOStep, bfoStepActive());
