@@ -1048,7 +1048,7 @@ void showStep() {
 {
   int sensorValue = analogRead(A1); //read the A1 pin value
 //  float voltage = sensorValue * (3.30 / 1023.00 * 2); //convert the value to a true voltage.
-  int perc = map(sensorValue, 500, 645, 0, 100);
+  int perc = map(sensorValue, 500, 643, 0, 100);
   perc = constrain(perc, 0, 100);
 
   // Build "NN%"/"100%" and right-align it to the screen edge
