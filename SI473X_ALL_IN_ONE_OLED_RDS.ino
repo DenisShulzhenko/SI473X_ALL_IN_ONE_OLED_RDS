@@ -171,6 +171,15 @@ const uint8_t oledSpread[16] PROGMEM = {
   0xC0, 0xC3, 0xCC, 0xCF, 0xF0, 0xF3, 0xFC, 0xFF
 };
 
+// Band scale geometry: horizontal line on page 1 (rows 8..15),
+// between the SM indicator (x=0..23) and the step indicator (x=98..127).
+#define SCALE_X0 26
+#define SCALE_X1 97
+#define SCALE_W (SCALE_X1 - SCALE_X0 + 1)
+#define SCALE_PAGE 1
+#define SCALE_LINE_BIT 0x08  // centre row of page 1 (y=11)
+#define SCALE_MARK_BITS 0x7F  // 3x7 vertical marker across the scale line
+
 struct OLED {
   uint8_t x, y;
   bool big, inv, tight;
@@ -237,6 +246,23 @@ struct OLED {
       w -= k;
     }
   }
+  // Draws a horizontal line with a 3x7 vertical marker on the given page.
+  __attribute__((noinline)) void drawScale(uint8_t px, uint8_t py, uint8_t w, uint8_t markerX) {
+    pos(px, py);
+    while (w) {
+      uint8_t k = w > 30 ? 30 : w;
+      Wire.beginTransmission(OLED_ADDR);
+      Wire.write(0x40);
+      for (uint8_t i = 0; i < k; i++, px++) {
+        uint8_t b = SCALE_LINE_BIT;
+        if (px >= (uint8_t)(markerX - 1) && px <= (uint8_t)(markerX + 1))
+          b |= SCALE_MARK_BITS;
+        Wire.write(b);
+      }
+      Wire.endTransmission();
+      w -= k;
+    }
+  }
   __attribute__((noinline)) void clear() {
     for (uint8_t p = 0; p < 4; p++) fill(0, p, 128);
     x = 0;
@@ -274,6 +300,29 @@ struct OLED {
       Wire.endTransmission();
     }
     x += w;
+  }
+  // Faux-bold single-line glyph: 5 source columns horizontally dilated
+  // to 6 columns (2 px wide strokes), followed by 2 spacing columns.
+  __attribute__((noinline)) void putBold(uint8_t c) {
+    if (c >= 'a' && c <= 'z') c -= 32;
+    if (c < 32 || c > 95) c = ' ';
+    if (x + 8 > 128) return;
+    const uint8_t *g = oledFont + (uint16_t)(c - 32) * 5;
+    pos(x, y);
+    Wire.beginTransmission(OLED_ADDR);
+    Wire.write(0x40);
+    uint8_t prev = pgm_read_byte(g);
+    Wire.write(prev);
+    for (uint8_t k = 1; k < 5; k++) {
+      uint8_t cur = pgm_read_byte(g + k);
+      Wire.write(prev | cur);
+      prev = cur;
+    }
+    Wire.write(prev);
+    Wire.write(0);
+    Wire.write(0);
+    Wire.endTransmission();
+    x += 8;
   }
   __attribute__((noinline)) void print(char c) {
     put((uint8_t)c);
@@ -367,7 +416,7 @@ bool eepromValid = false;  // True when EEPROM already holds valid data for this
 #define MENU_TIMEOUT 20000UL
 #define DIM_CONTRAST 4
 #define DOUBLE_CLICK_MS 280
-#define TUNE_ACCEL_MS 70
+#define TUNE_ACCEL_MS 40
 #define BATT_UPDATE_MS 60000UL
 #define LOW_BATT_PCT 10
 #define SCAN_DWELL_MS 75
@@ -432,8 +481,8 @@ typedef struct {
 BackState backSt;
 bool pendingClick = false;
 unsigned long pendingClickMs = 0;
-unsigned long lastEncTick = 0;
-uint8_t fastTicks = 0;
+unsigned long lastEncEventMs = 0;
+volatile bool encFastSpin = false;
 
 // RDS state
 uint8_t rdsView = 0;  // 0 = station name, 1 = radiotext, 2 = clock
@@ -1037,10 +1086,15 @@ uint8_t bandEvent(uint8_t event, uint8_t pin) {
 void rotaryEncoder() {  // rotary encoder events
   uint8_t encoderStatus = encoder.process();
   if (encoderStatus) {
+    // Measure speed between real encoder detents, not between loop() iterations.
+    unsigned long now = millis();
+    encFastSpin = (now - lastEncEventMs) < TUNE_ACCEL_MS;
+    lastEncEventMs = now;
+    // Accumulate detents so fast rotation is not lost while loop() is busy.
     if (encoderStatus == DIR_CW) {
-      encoderCount = 1;
+      if (encoderCount < 100) encoderCount++;
     } else {
-      encoderCount = -1;
+      if (encoderCount > -100) encoderCount--;
     }
   }
 }
@@ -1262,35 +1316,67 @@ __attribute__((noinline)) char *appendUint(char *p, uint8_t v) {
   return p;
 }
 
+/*
+   Draws the current band scale: a horizontal line on the second display line
+   (page 1, x=26..97) with a 3x7 vertical stick showing the position in the band.
+*/
+void showBandScale() {
+  const Band &b = band[bandIdx];
+  uint8_t markerX = SCALE_X0 + SCALE_W / 2;
+  uint16_t span = b.maximumFreq - b.minimumFreq;
+  if (span) {
+    uint16_t f = currentFrequency;
+    if (f < b.minimumFreq) f = b.minimumFreq;
+    if (f > b.maximumFreq) f = b.maximumFreq;
+    // Compute floor((f - min) * 69 / span) using 16-bit arithmetic only.
+    uint16_t num = f - b.minimumFreq;
+    uint16_t rem = 0;
+    uint8_t off = 0;
+    for (uint8_t i = 0; i < SCALE_W - 3; i++) {
+      rem += num;
+      if (rem >= span) {
+        rem -= span;
+        off++;
+      }
+    }
+    markerX = SCALE_X0 + 1 + off;  // marker stays fully inside the line
+  }
+  oled.drawScale(SCALE_X0, SCALE_PAGE, SCALE_W, markerX);
+}
+
 void showFrequency() {
   char *unit;
   char freqDisplay[10];
+  uint8_t freqX;
   uint8_t unitX;
   uint8_t clearW;
 
   if (band[bandIdx].bandType == FM_BAND_TYPE) {
     convertToChar(currentFrequency, freqDisplay, true);
     unit = (char *)"MHz";
-    unitX = 98;   // 6 big chars (6 * 12 px): x=26..97
+    freqX = 36;   // centre 70 px (6*8 + gap + MHz) in x=26..115
+    unitX = 88;   // x=36 + 6*8 + 4
     clearW = 90;  // x=26..115 (freq + unit), keeps stereo "S" at x=122..127
   } else {
-    // 5 big chars, no separator: x=26..85; "kHz" at x=86..103
     unit = (char *)"kHz";
     convertToChar(currentFrequency, freqDisplay, false);
-    unitX = 86;
+    freqX = 34;   // centre 62 px (5*8 + gap + kHz) in x=26..103
+    unitX = 78;   // x=34 + 5*8 + 4
     clearW = 78;  // x=26..103, keeps AGC/At at x=104..127
   }
 
   // The main frequency is not inverted in BFO mode; the BFO readout is highlighted instead
   oled.invertOutput(false);
-  oled.setFont(FONT8X16CAPS);
-  oled.setCursor(26, 0);
-  oled.clearRange(26, clearW);
-  oled.print(freqDisplay);
   oled.setFont(FONT6X8);
+  oled.fill(26, 0, clearW);
+  oled.setCursor(freqX, 0);
+  for (uint8_t i = 0; freqDisplay[i]; i++)
+    oled.putBold(freqDisplay[i]);
 
   oled.setCursor(unitX, 0);
   oled.print(unit);
+
+  showBandScale();
 }
 
 /**
@@ -1378,9 +1464,17 @@ void showRSSI() {
   if (smeterMode == 0) {
     uint8_t bars = (rssi >> 4) + 1;
     if (bars > 5) bars = 5;
-    oled.setCursor(42, 3);
-    for (uint8_t i = 0; i < 5; i++)
-      oled.print(i < bars ? 'I' : '.');
+    for (uint8_t i = 0; i < 5; i++) {
+      if (i < bars) {
+        oled.setCursor(44 + i * 7, 3);
+        oled.putBold('I');
+        oled.x -= 7;
+        oled.putBold('I');
+      } else {
+        oled.setCursor(45 + i * 7, 3);
+        oled.print('.');
+      }
+    }
   } else {
     uint8_t s9 = (currentMode == FM) ? 60 : 34;
     char s[7];
@@ -1418,22 +1512,20 @@ void showRSSI() {
 }
 
 void showOverlayText(const char *s, bool isMessage) {
-  // Clear only the frequency and unit area, keeping band, AGC/S, SM and step indicators.
+  // Clear only the frequency/unit line, keeping the band scale, band, AGC/S,
+  // SM and step indicators visible.
   uint8_t clearW = (band[bandIdx].bandType == FM_BAND_TYPE) ? 90 : 78;
   oled.fill(26, 0, clearW);
-  oled.fill(26, 1, clearW);
 
   uint8_t len = strlen(s);
-  if (len > 7) len = 7;
-  bool tight = (len * 12 > clearW);
-  uint8_t textW = tight ? (len * 10 + 2) : (len * 12);
-  oled.setFont(FONT8X16CAPS);
+  uint8_t maxLen = clearW / 8;
+  if (len > maxLen) len = maxLen;
+  uint8_t textW = len * 8;
+  oled.setFont(FONT6X8);
   oled.invertOutput(false);
-  oled.setTight(tight);
   oled.setCursor(26 + (clearW - textW) / 2, 0);
   for (uint8_t i = 0; i < len; i++)
-    oled.print(s[i]);
-  oled.setTight(false);
+    oled.putBold(s[i]);
   oled.setFont(FONT6X8);
   stamp(&volumeDisplayStarted);
   volumeDisplayActive = true;
@@ -2718,42 +2810,44 @@ void loop() {
 
   // Check if the encoder has moved.
   if (encoderCount != 0) {
+    noInterrupts();
+    int encDelta = encoderCount;
+    encoderCount = 0;
+    bool encFast = encFastSpin;
+    interrupts();
+    int8_t encDir = (encDelta > 0) ? 1 : -1;
+    uint16_t encTicks = (encDelta > 0) ? encDelta : -encDelta;
     inputActivity();
     if (cmdVolume)
-      doVolume(encoderCount);
+      doVolume(encDir);
     else if (cmdAgcAtt)
-      doAttenuation(encoderCount);
+      doAttenuation(encDir);
     else if (cmdStep)
-      doStep(encoderCount);
+      doStep(encDir);
     else if (cmdBw)
-      doBandwidth(encoderCount);
+      doBandwidth(encDir);
     else if (cmdSoftMute)
-      doSoftMute(encoderCount);
+      doSoftMute(encDir);
     else if (cmdBand) {
-      if (encoderCount == 1)
+      if (encDir > 0)
         bandUp();
       else
         bandDown();
     } else if (bfoOn) {
-      currentBFO = (encoderCount == 1) ? (currentBFO + currentBFOStep) : (currentBFO - currentBFOStep);
+      currentBFO = (encDir > 0) ? (currentBFO + currentBFOStep) : (currentBFO - currentBFOStep);
       si4735.setSSBBfo(currentBFO);
       previousFrequency = 0;  // Forces eeprom update
       showBFO();
     } else {
       unsigned long now = millis();
-      if (now - lastEncTick < TUNE_ACCEL_MS) {
-        if (fastTicks < 200) fastTicks++;
-      } else {
-        fastTicks = 0;
-      }
-      lastEncTick = now;
-      seekDirection = (encoderCount == 1) ? 1 : 0;
-      stepCurrentFrequency(seekDirection ? 1 : -1, fastTicks >= 3 ? 10 : 1);
+      seekDirection = (encDir > 0) ? 1 : 0;
+      uint8_t mult = encFast ? 10 : 1;
+      for (uint16_t i = 0; i < encTicks; i++)
+        stepCurrentFrequency(encDir, mult);
       showFrequency();
       tunePending = true;
       lastTuneStepTime = now;
     }
-    encoderCount = 0;
     resetEepromDelay();  // if you moved the encoder, something was changed
     rssiPulse();
   }
