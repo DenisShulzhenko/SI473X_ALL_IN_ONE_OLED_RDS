@@ -98,71 +98,72 @@
 #define FONT6X8 0
 #define FONT8X16CAPS 1
 
-const uint8_t oledFont[] PROGMEM = {  // 5x7 glyphs, ASCII 32..95
-  0x00, 0x00, 0x00, 0x00, 0x00, // 32
-  0x00, 0x00, 0x2f, 0x00, 0x00, // 33
-  0x00, 0x07, 0x00, 0x07, 0x00, // 34
-  0x14, 0x7f, 0x14, 0x7f, 0x14, // 35
-  0x24, 0x2a, 0x7f, 0x2a, 0x12, // 36
-  0x23, 0x13, 0x08, 0x64, 0x62, // 37
-  0x36, 0x49, 0x55, 0x22, 0x50, // 38
-  0x00, 0x05, 0x03, 0x00, 0x00, // 39
-  0x00, 0x1c, 0x22, 0x41, 0x00, // 40
-  0x00, 0x41, 0x22, 0x1c, 0x00, // 41
-  0x14, 0x08, 0x3E, 0x08, 0x14, // 42
-  0x08, 0x08, 0x3E, 0x08, 0x08, // 43
-  0x00, 0x00, 0xA0, 0x60, 0x00, // 44
-  0x08, 0x08, 0x08, 0x08, 0x08, // 45
-  0x00, 0x60, 0x60, 0x00, 0x00, // 46
-  0x20, 0x10, 0x08, 0x04, 0x02, // 47
-  0x3E, 0x51, 0x49, 0x45, 0x3E, // 48
-  0x00, 0x42, 0x7F, 0x40, 0x00, // 49
-  0x42, 0x61, 0x51, 0x49, 0x46, // 50
-  0x21, 0x41, 0x45, 0x4B, 0x31, // 51
-  0x18, 0x14, 0x12, 0x7F, 0x10, // 52
-  0x27, 0x45, 0x45, 0x45, 0x39, // 53
-  0x3C, 0x4A, 0x49, 0x49, 0x30, // 54
-  0x01, 0x71, 0x09, 0x05, 0x03, // 55
-  0x36, 0x49, 0x49, 0x49, 0x36, // 56
-  0x06, 0x49, 0x49, 0x29, 0x1E, // 57
-  0x00, 0x36, 0x36, 0x00, 0x00, // 58
-  0x00, 0x56, 0x36, 0x00, 0x00, // 59
-  0x08, 0x14, 0x22, 0x41, 0x00, // 60
-  0x14, 0x14, 0x14, 0x14, 0x14, // 61
-  0x00, 0x41, 0x22, 0x14, 0x08, // 62
-  0x02, 0x01, 0x51, 0x09, 0x06, // 63
-  0x32, 0x49, 0x59, 0x51, 0x3E, // 64
-  0x7C, 0x12, 0x11, 0x12, 0x7C, // 65
-  0x7F, 0x49, 0x49, 0x49, 0x36, // 66
-  0x3E, 0x41, 0x41, 0x41, 0x22, // 67
-  0x7F, 0x41, 0x41, 0x22, 0x1C, // 68
-  0x7F, 0x49, 0x49, 0x49, 0x41, // 69
-  0x7F, 0x09, 0x09, 0x09, 0x01, // 70
-  0x3E, 0x41, 0x49, 0x49, 0x7A, // 71
-  0x7F, 0x08, 0x08, 0x08, 0x7F, // 72
-  0x00, 0x41, 0x7F, 0x41, 0x00, // 73
-  0x20, 0x40, 0x41, 0x3F, 0x01, // 74
-  0x7F, 0x08, 0x14, 0x22, 0x41, // 75
-  0x7F, 0x40, 0x40, 0x40, 0x40, // 76
-  0x7F, 0x02, 0x0C, 0x02, 0x7F, // 77
-  0x7F, 0x04, 0x08, 0x10, 0x7F, // 78
-  0x3E, 0x41, 0x41, 0x41, 0x3E, // 79
-  0x7F, 0x09, 0x09, 0x09, 0x06, // 80
-  0x3E, 0x41, 0x51, 0x21, 0x5E, // 81
-  0x7F, 0x09, 0x19, 0x29, 0x46, // 82
-  0x46, 0x49, 0x49, 0x49, 0x31, // 83
-  0x01, 0x01, 0x7F, 0x01, 0x01, // 84
-  0x3F, 0x40, 0x40, 0x40, 0x3F, // 85
-  0x1F, 0x20, 0x40, 0x20, 0x1F, // 86
-  0x3F, 0x40, 0x38, 0x40, 0x3F, // 87
-  0x63, 0x14, 0x08, 0x14, 0x63, // 88
-  0x07, 0x08, 0x70, 0x08, 0x07, // 89
-  0x61, 0x51, 0x49, 0x45, 0x43, // 90
-  0x00, 0x7F, 0x41, 0x41, 0x00, // 91
-  0x02, 0x04, 0x08, 0x10, 0x20, // 92
-  0x00, 0x41, 0x41, 0x7F, 0x00, // 93
-  0x04, 0x02, 0x01, 0x02, 0x04, // 94
-  0x40, 0x40, 0x40, 0x40, 0x40  // 95
+const uint8_t oledFont[] PROGMEM = {
+  // 5x7 glyphs, ASCII 32..95
+  0x00, 0x00, 0x00, 0x00, 0x00,  // 32
+  0x00, 0x00, 0x2f, 0x00, 0x00,  // 33
+  0x00, 0x07, 0x00, 0x07, 0x00,  // 34
+  0x14, 0x7f, 0x14, 0x7f, 0x14,  // 35
+  0x24, 0x2a, 0x7f, 0x2a, 0x12,  // 36
+  0x23, 0x13, 0x08, 0x64, 0x62,  // 37
+  0x36, 0x49, 0x55, 0x22, 0x50,  // 38
+  0x00, 0x05, 0x03, 0x00, 0x00,  // 39
+  0x00, 0x1c, 0x22, 0x41, 0x00,  // 40
+  0x00, 0x41, 0x22, 0x1c, 0x00,  // 41
+  0x14, 0x08, 0x3E, 0x08, 0x14,  // 42
+  0x08, 0x08, 0x3E, 0x08, 0x08,  // 43
+  0x00, 0x00, 0xA0, 0x60, 0x00,  // 44
+  0x08, 0x08, 0x08, 0x08, 0x08,  // 45
+  0x00, 0x60, 0x60, 0x00, 0x00,  // 46
+  0x20, 0x10, 0x08, 0x04, 0x02,  // 47
+  0x3E, 0x51, 0x49, 0x45, 0x3E,  // 48
+  0x00, 0x42, 0x7F, 0x40, 0x00,  // 49
+  0x42, 0x61, 0x51, 0x49, 0x46,  // 50
+  0x21, 0x41, 0x45, 0x4B, 0x31,  // 51
+  0x18, 0x14, 0x12, 0x7F, 0x10,  // 52
+  0x27, 0x45, 0x45, 0x45, 0x39,  // 53
+  0x3C, 0x4A, 0x49, 0x49, 0x30,  // 54
+  0x01, 0x71, 0x09, 0x05, 0x03,  // 55
+  0x36, 0x49, 0x49, 0x49, 0x36,  // 56
+  0x06, 0x49, 0x49, 0x29, 0x1E,  // 57
+  0x00, 0x36, 0x36, 0x00, 0x00,  // 58
+  0x00, 0x56, 0x36, 0x00, 0x00,  // 59
+  0x08, 0x14, 0x22, 0x41, 0x00,  // 60
+  0x14, 0x14, 0x14, 0x14, 0x14,  // 61
+  0x00, 0x41, 0x22, 0x14, 0x08,  // 62
+  0x02, 0x01, 0x51, 0x09, 0x06,  // 63
+  0x32, 0x49, 0x59, 0x51, 0x3E,  // 64
+  0x7C, 0x12, 0x11, 0x12, 0x7C,  // 65
+  0x7F, 0x49, 0x49, 0x49, 0x36,  // 66
+  0x3E, 0x41, 0x41, 0x41, 0x22,  // 67
+  0x7F, 0x41, 0x41, 0x22, 0x1C,  // 68
+  0x7F, 0x49, 0x49, 0x49, 0x41,  // 69
+  0x7F, 0x09, 0x09, 0x09, 0x01,  // 70
+  0x3E, 0x41, 0x49, 0x49, 0x7A,  // 71
+  0x7F, 0x08, 0x08, 0x08, 0x7F,  // 72
+  0x00, 0x41, 0x7F, 0x41, 0x00,  // 73
+  0x20, 0x40, 0x41, 0x3F, 0x01,  // 74
+  0x7F, 0x08, 0x14, 0x22, 0x41,  // 75
+  0x7F, 0x40, 0x40, 0x40, 0x40,  // 76
+  0x7F, 0x02, 0x0C, 0x02, 0x7F,  // 77
+  0x7F, 0x04, 0x08, 0x10, 0x7F,  // 78
+  0x3E, 0x41, 0x41, 0x41, 0x3E,  // 79
+  0x7F, 0x09, 0x09, 0x09, 0x06,  // 80
+  0x3E, 0x41, 0x51, 0x21, 0x5E,  // 81
+  0x7F, 0x09, 0x19, 0x29, 0x46,  // 82
+  0x46, 0x49, 0x49, 0x49, 0x31,  // 83
+  0x01, 0x01, 0x7F, 0x01, 0x01,  // 84
+  0x3F, 0x40, 0x40, 0x40, 0x3F,  // 85
+  0x1F, 0x20, 0x40, 0x20, 0x1F,  // 86
+  0x3F, 0x40, 0x38, 0x40, 0x3F,  // 87
+  0x63, 0x14, 0x08, 0x14, 0x63,  // 88
+  0x07, 0x08, 0x70, 0x08, 0x07,  // 89
+  0x61, 0x51, 0x49, 0x45, 0x43,  // 90
+  0x00, 0x7F, 0x41, 0x41, 0x00,  // 91
+  0x02, 0x04, 0x08, 0x10, 0x20,  // 92
+  0x00, 0x41, 0x41, 0x7F, 0x00,  // 93
+  0x04, 0x02, 0x01, 0x02, 0x04,  // 94
+  0x40, 0x40, 0x40, 0x40, 0x40   // 95
 };
 
 const uint8_t oledSpread[16] PROGMEM = {
@@ -172,7 +173,7 @@ const uint8_t oledSpread[16] PROGMEM = {
 
 struct OLED {
   uint8_t x, y;
-  bool big, inv;
+  bool big, inv, tight;
 
   __attribute__((noinline)) void cmd(uint8_t c) {
     Wire.beginTransmission(OLED_ADDR);
@@ -197,14 +198,34 @@ struct OLED {
   }
   __attribute__((noinline)) void begin() {
     Wire.begin();
-    cmd(0xC8); cmd(0xA1); cmd2(0xA8, 0x1F); cmd2(0xDA, 0x02); cmd2(0x8D, 0x14);
+    cmd(0xC8);
+    cmd(0xA1);
+    cmd2(0xA8, 0x1F);
+    cmd2(0xDA, 0x02);
+    cmd2(0x8D, 0x14);
   }
-  void on() { cmd(0xAF); }
-  void off() { cmd(0xAE); }
-  __attribute__((noinline)) void setContrast(uint8_t c) { cmd2(0x81, c); }
-  __attribute__((noinline)) void setCursor(uint8_t cx, uint8_t cy) { x = cx; y = cy; }
-  __attribute__((noinline)) void setFont(uint8_t f) { big = f; }
-  __attribute__((noinline)) void invertOutput(bool i) { inv = i; }
+  void on() {
+    cmd(0xAF);
+  }
+  void off() {
+    cmd(0xAE);
+  }
+  __attribute__((noinline)) void setContrast(uint8_t c) {
+    cmd2(0x81, c);
+  }
+  __attribute__((noinline)) void setCursor(uint8_t cx, uint8_t cy) {
+    x = cx;
+    y = cy;
+  }
+  __attribute__((noinline)) void setFont(uint8_t f) {
+    big = f;
+  }
+  __attribute__((noinline)) void invertOutput(bool i) {
+    inv = i;
+  }
+  __attribute__((noinline)) void setTight(bool t) {
+    tight = t;
+  }
   __attribute__((noinline)) void fill(uint8_t px, uint8_t py, uint8_t w) {
     pos(px, py);
     while (w) {
@@ -218,18 +239,22 @@ struct OLED {
   }
   __attribute__((noinline)) void clear() {
     for (uint8_t p = 0; p < 4; p++) fill(0, p, 128);
-    x = 0; y = 0;
+    x = 0;
+    y = 0;
   }
   __attribute__((noinline)) void clearRange(uint8_t cx, uint8_t w) {
     fill(cx, y, w);
     if (big) fill(cx, y + 1, w);
   }
-  __attribute__((noinline)) void clearToEOL() { clearRange(x, 128 - x); }
+  __attribute__((noinline)) void clearToEOL() {
+    clearRange(x, 128 - x);
+  }
   __attribute__((noinline)) void put(uint8_t c) {
     if (c >= 'a' && c <= 'z') c -= 32;
     if (c < 32 || c > 95) c = ' ';
-    uint8_t w = big ? 12 : 6;
-    if (x + w > 128) return;
+    uint8_t drawW = big ? 12 : 6;
+    if (x + drawW > 128) return;
+    uint8_t w = big ? (tight ? 10 : 12) : 6;
     const uint8_t *g = oledFont + (uint16_t)(c - 32) * 5;
     uint8_t pages = big ? 2 : 1;
     uint8_t o = inv ? 0xFF : 0x00;
@@ -250,8 +275,12 @@ struct OLED {
     }
     x += w;
   }
-  __attribute__((noinline)) void print(char c) { put((uint8_t)c); }
-  __attribute__((noinline)) void print(const char *s) { while (*s) put((uint8_t)*s++); }
+  __attribute__((noinline)) void print(char c) {
+    put((uint8_t)c);
+  }
+  __attribute__((noinline)) void print(const char *s) {
+    while (*s) put((uint8_t)*s++);
+  }
   __attribute__((noinline)) void print(const __FlashStringHelper *s) {
     PGM_P p = (PGM_P)s;
     char c;
@@ -261,12 +290,19 @@ struct OLED {
     char b[7];
     char *p = b + 6;
     *p = 0;
-    do { *--p = '0' + u % 10; u /= 10; } while (u);
+    do {
+      *--p = '0' + u % 10;
+      u /= 10;
+    } while (u);
     if (neg) *--p = '-';
     while (*p) put((uint8_t)*p++);
   }
-  void print(int v) { printNum(v < 0 ? -v : v, v < 0); }
-  void print(unsigned int v) { printNum(v, false); }
+  void print(int v) {
+    printNum(v < 0 ? -v : v, v < 0);
+  }
+  void print(unsigned int v) {
+    printNum(v, false);
+  }
 };
 OLED oled;
 
@@ -288,15 +324,15 @@ const uint16_t cmd_0x15_size = sizeof cmd_0x15;          // Array of lines where
 #define ENCODER_PIN_B 3
 
 // Buttons controllers
-#define MODE_SWITCH 4       // Switch MODE (Am/LSB/USB)
-#define BANDWIDTH_BUTTON 5  // Used to select the banddwith.
-#define VOLUME_BUTTON 6     // Volume Up
-#define VOLUME_DOWN_BUTTON 7  // Volume Down / Mute
-#define BAND_BUTTON 8       // Next band
-#define SOFTMUTE_BUTTON 9   // **** Use thi button to implement a new function
-#define AGC_BUTTON 11       // Switch AGC ON/OF
-#define STEP_BUTTON 10      // Used to select the increment or decrement frequency step (see tabStep)
-#define ENCODER_BUTTON 14   // Used to select the enconder control (BFO or VFO) and SEEK function on AM and FM modes
+#define MODE_SWITCH 4         // Switch MODE (Am/LSB/USB)
+#define BANDWIDTH_BUTTON 5    // Used to select the banddwith.
+#define VOLUME_BUTTON 6       // Volume Up
+#define VOLUME_DOWN_BUTTON 7  // Mute / Unmute
+#define BAND_BUTTON 8         // Next band
+#define SOFTMUTE_BUTTON 9     // **** Use thi button to implement a new function
+#define AGC_BUTTON 11         // Switch AGC ON/OF
+#define STEP_BUTTON 10        // Used to select the increment or decrement frequency step (see tabStep)
+#define ENCODER_BUTTON 14     // Used to select the enconder control (BFO or VFO) and SEEK function on AM and FM modes
 
 #define MIN_ELAPSED_TIME 100
 #define MIN_ELAPSED_RSSI_TIME 150
@@ -316,27 +352,31 @@ const uint16_t cmd_0x15_size = sizeof cmd_0x15;          // Array of lines where
 #define TUNE_DELAY 100    // Time of encoder inactivity (ms) before the accumulated frequency is sent to the SI473x.
 
 // Saved radio stations (presets)
-#define STATIONS_PER_BAND 6              // 6 stations per band (menu grid 3 x 2)
-#define STATION_MENU_TIMEOUT 4000        // Menu closes after 4 s of inactivity
-#define STATION_RECORD_SIZE 5            // Saved station record: freq(2) + mode(1) + BFO(2)
-#define EMPTY_STATION 0xFFFF             // Empty preset marker
-const int stationEepromAddress = 256;    // EEPROM area for saved stations (after receiver status data; 24 bands x 6 x 5 = 720 bytes)
+#define STATIONS_PER_BAND 6            // 6 stations per band (menu grid 3 x 2)
+#define STATION_MENU_TIMEOUT 4000      // Menu closes after 4 s of inactivity
+#define STATION_RECORD_SIZE 5          // Saved station record: freq(2) + mode(1) + BFO(2)
+#define EMPTY_STATION 0xFFFF           // Empty preset marker
+const int stationEepromAddress = 256;  // EEPROM area for saved stations (after receiver status data; 24 bands x 6 x 5 = 720 bytes)
 
 const uint8_t app_id = 45;  // Useful to check the EEPROM content before processing useful data
 const int eeprom_address = 0;
 unsigned long storeTime = 0;
-bool eepromValid = false;   // True when EEPROM already holds valid data for this app_id
+bool eepromValid = false;  // True when EEPROM already holds valid data for this app_id
 
 // --- Extended features ---
 #define MENU_TIMEOUT 20000UL
 #define DIM_CONTRAST 4
 #define DOUBLE_CLICK_MS 280
-#define TUNE_ACCEL_MS 80
+#define TUNE_ACCEL_MS 70
 #define BATT_UPDATE_MS 60000UL
 #define LOW_BATT_PCT 10
 #define SCAN_DWELL_MS 75
 #define PRESET_SCAN_DWELL_MS 5000UL
-#define DEFAULT_SCAN_RSSI 30
+
+#define DEFAULT_SCAN_RSSI 20
+#define DEFAULT_SCAN_RSSI_SSB 50
+#define DEFAULT_SCAN_SNR 15
+#define DEFAULT_SCAN_SNR_SSB 15
 
 #define MENU_SQL 0
 #define MENU_SCAN 1
@@ -358,17 +398,17 @@ const uint8_t dimTimeoutTab[] = { 0, 10, 30, 60 };  // seconds
 const uint16_t dimTimeoutMs[] = { 0, 10000, 30000, 60000 };
 const uint8_t battPctTab[] = { 0, 1, 2, 2, 3, 4, 5, 7, 10, 20, 36, 50, 60, 70, 78, 84, 90, 95, 100 };
 
-uint8_t sqlIdx = 0;          // 0 = off, threshold = sqlIdx * 2
+uint8_t sqlIdx = 0;  // 0 = off, threshold = sqlIdx * 2
 uint8_t sqlThreshold = 0;
 bool sqlMuted = false;
 uint8_t sleepIdx = 0;
 bool sleepActive = false;
 unsigned long sleepEndTime = 0;
-uint8_t brightnessIdx = 3;   // 0..7
+uint8_t brightnessIdx = 3;  // 0..7
 uint8_t brightVal = 123;
-uint8_t dimIdx = 0;          // 0 = off, 1 = 10 s, 2 = 30 s, 3 = 60 s
-uint8_t fmStereoMode = 0;    // 0 = auto, 1 = stereo, 2 = mono
-uint8_t smeterMode = 0;      // 0 = bars, 1 = S-units
+uint8_t dimIdx = 0;        // 0 = off, 1 = 10 s, 2 = 30 s, 3 = 60 s
+uint8_t fmStereoMode = 0;  // 0 = auto, 1 = stereo, 2 = mono
+uint8_t smeterMode = 0;    // 0 = bars, 1 = S-units
 bool keyLocked = false;
 unsigned long lastActivity = 0;
 bool screenDimmed = false;
@@ -681,8 +721,10 @@ void setup() {
   applyVolume();
   oled.clear();
   showStatus();
-  if (isMuted)
-    showVolume();
+  if (isMuted) {
+    volumeDisplayActive = true;
+    overlayShowsMessage = false;
+  }
   showBatt();
   checkLowBattery();
   touch();
@@ -698,8 +740,12 @@ __attribute__((noinline)) void rssiPulse() {
   elapsedRSSI = millis();
   countRSSI = 0;
 }
-__attribute__((noinline)) void touch() { lastActivity = millis(); }
-__attribute__((noinline)) void stamp(unsigned long *p) { *p = millis(); }
+__attribute__((noinline)) void touch() {
+  lastActivity = millis();
+}
+__attribute__((noinline)) void stamp(unsigned long *p) {
+  *p = millis();
+}
 
 void inputActivity() {
   touch();
@@ -726,14 +772,14 @@ void initDefaults() {
   keyLocked = false;
 }
 
-#define BANDWIDTH_DELAY 9    // Controls how long the Bandwidth button needs to be longpressed for functionality: \
+#define BANDWIDTH_DELAY 9  // Controls how long the Bandwidth button needs to be longpressed for functionality: \
                              //    -must be uint8_t (i. e. between 0 and 255) \
                              //    -if Zero, longpresses will be ignored (will be same as shortpress) \
                              //    -any other number 'x' specifies the timeout (in ms) between value changes as \
                              //       x * BUTTONTIME_LONGPRESSREPEAT , with the first change happening after BUTTONTIME_LONGPRESS1 \
                              //    -with a setting of 9, this is roughly 450 ms \
                              //     (if you did not change the default settings in "SimpleButton.h")
-#define STEP_DELAY 6         // Controls how long the Step button needs to be longpressed for functionality: \
+#define STEP_DELAY 6       // Controls how long the Step button needs to be longpressed for functionality: \
                              //    -must be uint8_t (i. e. between 0 and 255) \
                              //    -if Zero, longpresses will be ignored (will be same as shortpress) \
                              //    -any other number 'x' specifies the timeout (in ms) between value changes as \
@@ -1301,7 +1347,10 @@ void getBandName(uint8_t idx, char *name) {
   name[1] = pgm_read_byte(&bandTypeNames[bt + 1]);
   uint8_t len = 2;
   if (total > 1) {
-    if (position >= 10) { name[len++] = '1'; position -= 10; }
+    if (position >= 10) {
+      name[len++] = '1';
+      position -= 10;
+    }
     name[len++] = '0' + position;
   }
   name[len] = '\0';
@@ -1325,7 +1374,7 @@ void showBandDesc() {
    Shows RSSI status
 */
 void showRSSI() {
-  oled.fill(42, 3, 38);              // x=42..79
+  oled.fill(42, 3, 38);  // x=42..79
   if (smeterMode == 0) {
     uint8_t bars = (rssi >> 4) + 1;
     if (bars > 5) bars = 5;
@@ -1353,7 +1402,7 @@ void showRSSI() {
     oled.setCursor(74 - len * 6, 3);
     oled.print(s);
 
-     // разделитель '+' между S-метром и SNR
+    // разделитель '+' между S-метром и SNR
     oled.setCursor(74, 3);
     oled.print('+');
   }
@@ -1369,15 +1418,22 @@ void showRSSI() {
 }
 
 void showOverlayText(const char *s, bool isMessage) {
-  oled.setFont(FONT8X16CAPS);
-  oled.invertOutput(false);
-  oled.fill(0, 0, 128);          // очистить всю строку 0
-  oled.fill(0, 1, 128);          // и строку 1 (большой шрифт занимает 2 страницы)
+  // Clear only the frequency and unit area, keeping band, AGC/S, SM and step indicators.
+  uint8_t clearW = (band[bandIdx].bandType == FM_BAND_TYPE) ? 90 : 78;
+  oled.fill(26, 0, clearW);
+  oled.fill(26, 1, clearW);
+
   uint8_t len = strlen(s);
   if (len > 7) len = 7;
-  oled.setCursor((128 - len * 12) / 2, 0);
+  bool tight = (len * 12 > clearW);
+  uint8_t textW = tight ? (len * 10 + 2) : (len * 12);
+  oled.setFont(FONT8X16CAPS);
+  oled.invertOutput(false);
+  oled.setTight(tight);
+  oled.setCursor(26 + (clearW - textW) / 2, 0);
   for (uint8_t i = 0; i < len; i++)
     oled.print(s[i]);
+  oled.setTight(false);
   oled.setFont(FONT6X8);
   stamp(&volumeDisplayStarted);
   volumeDisplayActive = true;
@@ -1391,10 +1447,16 @@ void showVolume() {
   char s[10];
   uint8_t len;
   if (isMuted) {
-    s[0] = 'M'; s[1] = 'U'; s[2] = 'T'; s[3] = 'E';
+    s[0] = 'M';
+    s[1] = 'U';
+    s[2] = 'T';
+    s[3] = 'E';
     len = 4;
   } else {
-    s[0] = 'V'; s[1] = 'O'; s[2] = 'L'; s[3] = ':';
+    s[0] = 'V';
+    s[1] = 'O';
+    s[2] = 'L';
+    s[3] = ':';
     char *p = appendUint(&s[4], volume);
     len = p - s;
   }
@@ -1450,15 +1512,14 @@ uint8_t batteryPercent(uint16_t adc) {
   return a + (((uint8_t)d & 7) * (b - a) >> 3);
 }
 
-void showBatt()
-{
-  battAdc = analogRead(A1); //read the A1 pin value
+void showBatt() {
+  battAdc = analogRead(A1);  //read the A1 pin value
   battPercent = batteryPercent(battAdc);
   uint8_t len = (battPercent >= 100) ? 4 : (battPercent >= 10 ? 3 : 2);
   oled.fill(104, 3, 24);
   oled.setCursor(128 - len * 6, 3);
   oled.print(battPercent);
-  oled.print('%'); //Display battery percentage
+  oled.print('%');  //Display battery percentage
 }
 
 /**
@@ -1586,7 +1647,7 @@ void cleanBfoRdsInfo() {
 void showProgramInfo() {
   if (programInfo == NULL || (millis() - delayProgramInfo) < 500) return;
   cleanBfoRdsInfo();
-  oled.setCursor(0, 2); 
+  oled.setCursor(0, 2);
   for (uint8_t i = 0; i < 20; i++) {
     char c = programInfo[progInfoIdx + i];
     if (!c) break;
@@ -1601,7 +1662,7 @@ void showProgramInfo() {
 void showStationName() {
   if (stationName == NULL || (millis() - delayStationName) < 3000) return;
   cleanBfoRdsInfo();
-  oled.setCursor(0, 2); 
+  oled.setCursor(0, 2);
   oled.print(stationName);
   stamp(&delayStationName);
 }
@@ -1697,12 +1758,16 @@ void bandChange(bool up) {
   saveAllReceiverInformation();
 }
 
-void bandUp() { bandChange(true); }
+void bandUp() {
+  bandChange(true);
+}
 
 /*
    Goes to the previous band (see Band table)
 */
-void bandDown() { bandChange(false); }
+void bandDown() {
+  bandChange(false);
+}
 
 /*
    This function loads the contents of the ssb_patch_content array into the CI (Si4735) and starts the radio on
@@ -1938,7 +2003,11 @@ void doBandwidth(uint8_t v) {
 */
 void formatStationFrequency(uint16_t freq, char *out) {
   if (freq == EMPTY_STATION) {
-    out[0] = '-'; out[1] = '-'; out[2] = '-'; out[3] = '-'; out[4] = '-';
+    out[0] = '-';
+    out[1] = '-';
+    out[2] = '-';
+    out[3] = '-';
+    out[4] = '-';
     out[5] = '\0';
     return;
   }
@@ -2048,6 +2117,19 @@ void disableCommand(bool *b, bool value, void (*showFunction)()) {
   rssiPulse();
 }
 
+// Ends volume adjustment mode and restores the main screen (or keeps MUTE visible).
+void exitVolumeAdjustment() {
+  if (!cmdVolume) return;
+  disableCommand(&cmdVolume, false, NULL);
+  if (isMuted) {
+    showVolume();
+  } else {
+    showFrequency();
+    volumeDisplayActive = false;
+    overlayShowsMessage = false;
+  }
+}
+
 uint8_t batteryTenths() {
   // ~adc * 6.4375 mV (calibrated 500..643 -> ~3.22..4.14 V), returned in 0.1 V
   uint16_t v = battAdc > 643 ? 643 : battAdc;
@@ -2072,10 +2154,10 @@ const char menuSuffix[] PROGMEM = "\0\0\0m\0s\0\0\0\0\0\0";
 
 // Рисует одну строку меню в строке y (0..3) с курсором в начале
 void drawMenuRow(uint8_t item, uint8_t y) {
-  oled.fill(0, y, 128);              // очистить строку
+  oled.fill(0, y, 128);  // очистить строку
   if (item >= MENU_COUNT) return;
 
-  oled.setCursor(0, y);              // ВАЖНО: позиционируем курсор по Y
+  oled.setCursor(0, y);  // ВАЖНО: позиционируем курсор по Y
   oled.invertOutput(menuEdit && item == menuIdx);
   oled.print((!menuEdit && item == menuIdx) ? '>' : ' ');
 
@@ -2095,39 +2177,45 @@ void drawMenuRow(uint8_t item, uint8_t y) {
     case MENU_METER:
       oled.print(smeterMode ? F("S-UNIT") : F("BARS"));
       break;
-    case MENU_BAT: {
-      oled.print(battPercent);
-      oled.print('%');
-      oled.print(' ');
-      uint8_t t = batteryTenths();
-      uint8_t whole = 3;
-      if (t >= 40) { whole = 4; t -= 40; }
-      else t = t > 30 ? t - 30 : 0;
-      oled.print(whole);
-      oled.print('.');
-      oled.print(t);
-      oled.print('V');
-      break;
-    }
+    case MENU_BAT:
+      {
+        oled.print(battPercent);
+        oled.print('%');
+        oled.print(' ');
+        uint8_t t = batteryTenths();
+        uint8_t whole = 3;
+        if (t >= 40) {
+          whole = 4;
+          t -= 40;
+        } else t = t > 30 ? t - 30 : 0;
+        oled.print(whole);
+        oled.print('.');
+        oled.print(t);
+        oled.print('V');
+        break;
+      }
     case MENU_LOCK:
       oled.print(keyLocked ? F("ON") : F("OFF"));
       break;
-    case MENU_SCAN: case MENU_PSCAN: case MENU_EXIT:
+    case MENU_SCAN:
+    case MENU_PSCAN:
+    case MENU_EXIT:
       break;
-    default: {
-      uint16_t v;
-      char suf = pgm_read_byte(&menuSuffix[item]);
-      if (item == MENU_SQL) v = sqlThreshold;
-      else if (item == MENU_SLEEP) v = sleepMinutesTab[sleepIdx];
-      else if (item == MENU_BRIGHT) v = brightnessIdx + 1;
-      else if (item == MENU_DIM) v = dimTimeoutTab[dimIdx];
-      else v = avcIdx;
-      if (!v) oled.print(F("OFF"));
-      else {
-        oled.print(v);
-        if (suf) oled.print(suf);
+    default:
+      {
+        uint16_t v;
+        char suf = pgm_read_byte(&menuSuffix[item]);
+        if (item == MENU_SQL) v = sqlThreshold;
+        else if (item == MENU_SLEEP) v = sleepMinutesTab[sleepIdx];
+        else if (item == MENU_BRIGHT) v = brightnessIdx + 1;
+        else if (item == MENU_DIM) v = dimTimeoutTab[dimIdx];
+        else v = avcIdx;
+        if (!v) oled.print(F("OFF"));
+        else {
+          oled.print(v);
+          if (suf) oled.print(suf);
+        }
       }
-    }
   }
   oled.invertOutput(false);
 }
@@ -2167,14 +2255,16 @@ void openMenu() {
 
 __attribute__((noinline)) uint8_t adjWrap(uint8_t *p, int8_t d, uint8_t hi) {
   int8_t v = (int8_t)*p + d;
-  if (v < 0) v = hi; else if (v > (int8_t)hi) v = 0;
+  if (v < 0) v = hi;
+  else if (v > (int8_t)hi) v = 0;
   *p = v;
   return v;
 }
 
 __attribute__((noinline)) uint8_t adjClamp(uint8_t *p, int8_t d, uint8_t lo, uint8_t hi, uint8_t stp) {
   int8_t v = (int8_t)*p + d * stp;
-  if (v < (int8_t)lo) v = lo; else if (v > (int8_t)hi) v = hi;
+  if (v < (int8_t)lo) v = lo;
+  else if (v > (int8_t)hi) v = hi;
   *p = v;
   return v;
 }
@@ -2274,7 +2364,8 @@ void menuHandle(uint8_t ev) {
       menuAdjust(d);
     } else {
       int v = (int)menuIdx + d;
-      if (v < 0) v = MENU_COUNT - 1; else if (v >= MENU_COUNT) v = 0;
+      if (v < 0) v = MENU_COUNT - 1;
+      else if (v >= MENU_COUNT) v = 0;
       menuIdx = v;
       if (menuIdx < menuTop) menuTop = menuIdx;
       else if (menuIdx >= menuTop + 4) menuTop = menuIdx - 3;
@@ -2310,20 +2401,22 @@ __attribute__((noinline)) void showHome() {
 __attribute__((noinline)) void volumeTimeout() {
   if (volumeDisplayActive && (millis() - volumeDisplayStarted) >= VOLUME_DISPLAY_TIME) {
     if (cmdVolume) disableCommand(NULL, false, NULL);
-    if (isMuted && !overlayShowsMessage) showVolume();
-    else {
-      oled.clear();          // полностью очистить экран
-      showStatus();          // перерисовать всё: частоту, band, step, bw, AGC, SM, RSSI
-      showBatt();            // и батарею
+    if (isMuted) {
+      showVolume();  // keep MUTE visible, volumeDisplayActive stays true
+    } else {
+      showFrequency();  // restore only the frequency/unit area
+      volumeDisplayActive = false;
+      overlayShowsMessage = false;
     }
-    volumeDisplayActive = false;
-    overlayShowsMessage = false;
   }
 }
 
 void encoderSingleClick() {
   if (cmdActive()) {
-    disableCommand(NULL, false, NULL);
+    if (cmdVolume)
+      exitVolumeAdjustment();
+    else
+      disableCommand(NULL, false, NULL);
   } else if (isSsb()) {
     applyPendingTune();
     bfoOn = !bfoOn;
@@ -2332,7 +2425,7 @@ void encoderSingleClick() {
     showStatus();
     disableCommand(NULL, false, NULL);
   } else if (currentMode == FM || currentMode == AM) {
-    startScan(false);   // программный поиск вместо аппаратного seek
+    startScan(false);  // программный поиск вместо аппаратного seek
   }
 }
 
@@ -2357,25 +2450,38 @@ void startScan(bool preset) {
     uint16_t minF = band[bandIdx].minimumFreq, maxF = band[bandIdx].maximumFreq;
     uint16_t step = (band[bandIdx].bandType == FM_BAND_TYPE) ? 10 : tabStep[idxStep];
     if (!step) step = 1;
-    uint8_t th = sqlThreshold ? sqlThreshold : DEFAULT_SCAN_RSSI;
+    uint8_t th = sqlThreshold ? sqlThreshold : (isSsb() ? DEFAULT_SCAN_RSSI_SSB : DEFAULT_SCAN_RSSI);
+    uint8_t snrTh = isSsb() ? DEFAULT_SCAN_SNR_SSB : DEFAULT_SCAN_SNR;
     si4735.setVolume(0);  // keep the scanner silent
     oled.clear();
     showStatus();
+    showBatt();
+    oled.fill(0, 2, 128);  // стереть BFO в SSB
     oled.setCursor(0, 2);
     oled.print(F("SEARCH"));
     bool wrapped = false;
     uint16_t f = start;
     do {
       f += step;
-      if (f > maxF) { f = minF; wrapped = true; }
+      if (f > maxF) {
+        f = minF;
+        wrapped = true;
+      }
       currentFrequency = f;
       si4735.setFrequency(f);
       showFrequency();
       delay(SCAN_DWELL_MS);
-      if (anyButtonDown() || encoderCount) { stopped = true; break; }
+      if (anyButtonDown() || encoderCount) {
+        stopped = true;
+        break;
+      }
       si4735.getCurrentReceivedSignalQuality();
       rssi = si4735.getCurrentRSSI();
-      if (rssi >= th) { found = true; break; }
+      snr = si4735.getCurrentSNR();
+      if (rssi >= th && snr >= snrTh) {
+        found = true;
+        break;
+      }
     } while (!(wrapped && f >= start));
   } else {
     uint8_t n = 0;
@@ -2399,12 +2505,17 @@ void startScan(bool preset) {
       band[bandIdx].lastBfo = bfo;
       currentBFO = bfo;
       useBand();
+      showBatt();
+      oled.fill(0, 2, 128);
       oled.setCursor(0, 2);
       oled.print(F("PRESET "));
       oled.print(slot + 1);
       uint32_t t0 = millis();
       while ((millis() - t0) < PRESET_SCAN_DWELL_MS) {
-        if (anyButtonDown() || encoderCount) { stopped = true; break; }
+        if (anyButtonDown() || encoderCount) {
+          stopped = true;
+          break;
+        }
         delay(20);
       }
       visited++;
@@ -2538,6 +2649,10 @@ void loop() {
       showMessage("LOCKED");
     }
     volumeTimeout();
+    // Если MUTE активен, но индикатор не показан — вернуть его
+    if (isMuted && !volumeDisplayActive) {
+      showVolume();
+    }
     delay(10);
     return;
   }
@@ -2666,7 +2781,7 @@ void loop() {
   }
   if (BUTTONEVENT_SHORTPRESS == btn_VolumeUp.checkEvent(volumeEvent)) {
     if (cmdVolume)
-      doVolume(1);
+      exitVolumeAdjustment();
     else {
       cmdVolume = true;
       disableCommand(&cmdVolume, cmdVolume, showVolume);
@@ -2674,14 +2789,16 @@ void loop() {
   }
   if (BUTTONEVENT_SHORTPRESS == btn_VolumeDn.checkEvent(volumeEvent)) {
     if (cmdVolume)
-      doVolume(-1);
-    else
-      toggleMute();
+      exitVolumeAdjustment();
+    toggleMute();
   }
   if (encoderButtonEvent == BUTTONEVENT_SHORTPRESS) {
     if (cmdActive()) {
       pendingClick = false;
-      disableCommand(NULL, false, NULL);
+      if (cmdVolume)
+        exitVolumeAdjustment();
+      else
+        disableCommand(NULL, false, NULL);
     } else if (pendingClick && (millis() - pendingClickMs) < DOUBLE_CLICK_MS) {
       pendingClick = false;
       goBack();
@@ -2755,15 +2872,13 @@ void loop() {
     applyPendingTune();
 
   // Show RSSI status only if this condition has changed
-  if ((millis() - elapsedRSSI) > MIN_ELAPSED_RSSI_TIME * 9)
-  {
+  if ((millis() - elapsedRSSI) > MIN_ELAPSED_RSSI_TIME * 9) {
     si4735.getCurrentReceivedSignalQuality();
 
     uint8_t newRssi = si4735.getCurrentRSSI();
     uint8_t newSnr = si4735.getCurrentSNR();
 
-    if (rssi != newRssi || snr != newSnr)
-    {
+    if (rssi != newRssi || snr != newSnr) {
       rssi = newRssi;
       snr = newSnr;
       showRSSI();
@@ -2802,11 +2917,10 @@ void loop() {
   }
 
   // Update battery status once a minute
-  if ((millis() - elapsedBatt) > BATT_UPDATE_MS)
-  {
-     showBatt();
-     checkLowBattery();
-     stamp(&elapsedBatt);
+  if ((millis() - elapsedBatt) > BATT_UPDATE_MS) {
+    showBatt();
+    checkLowBattery();
+    stamp(&elapsedBatt);
   }
 
   // Automatic display dimming
