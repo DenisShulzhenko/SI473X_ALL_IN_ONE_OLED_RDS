@@ -200,7 +200,7 @@ struct OLED {
     Wire.write(px & 0x0F);
     Wire.endTransmission();
   }
-  __attribute__((noinline)) void begin() {
+  void begin() {
     Wire.begin();
     cmd(0xC8);
     cmd(0xA1);
@@ -222,7 +222,7 @@ struct OLED {
     y = cy;
   }
   __attribute__((noinline)) void setFont(uint8_t) {}
-  __attribute__((noinline)) void invertOutput(bool i) {
+  void invertOutput(bool i) {
     inv = i;
   }
   __attribute__((noinline)) void fill(uint8_t px, uint8_t py, uint8_t w) {
@@ -238,7 +238,7 @@ struct OLED {
     }
   }
   // Draws a horizontal line with a 3x7 vertical marker on the given page.
-  __attribute__((noinline)) void drawScale(uint8_t px, uint8_t py, uint8_t w, uint8_t markerX) {
+  void drawScale(uint8_t px, uint8_t py, uint8_t w, uint8_t markerX) {
     pos(px, py);
     while (w) {
       uint8_t k = w > 30 ? 30 : w;
@@ -301,7 +301,7 @@ struct OLED {
     Wire.endTransmission();
     x += 8;
   }
-  __attribute__((noinline)) void print(char c) {
+  void print(char c) {
     put((uint8_t)c);
   }
   __attribute__((noinline)) void print(const char *s) {
@@ -756,12 +756,10 @@ void setup() {
   currentFrequency = previousFrequency = si4735.getFrequency();
 
   applyVolume();
-  oled.clear();
-  showStatus();
+  showHome();
   if (isMuted) {
     volumeDisplayActive = true;
   }
-  showBatt();
   checkLowBattery();
   touch();
   stamp(&elapsedBatt);
@@ -1792,6 +1790,10 @@ void bandDown() {
    SSB mode.
 */
 void loadSSB() {
+  if (!stationMenuActive) {
+    oled.setCursor(0, 2);
+    oled.print(F("  Switching to SSB  "));
+  }
   // si4735.setI2CFastModeCustom(700000); // It is working. Faster, but I'm not sure if it is safe.
   si4735.queryLibraryId();  // Is it really necessary here? I will check it.
   si4735.patchPowerUp();
@@ -2177,7 +2179,7 @@ void selectStationPreset(uint8_t idx) {
   rssiPulse();
 }
 
-void closeStationMenu() {
+__attribute__((noinline)) void closeStationMenu() {
   stationMenuActive = false;
   encoderCount = 0;
   showHome();
@@ -2343,7 +2345,7 @@ __attribute__((noinline)) uint8_t adjWrap(uint8_t *p, int8_t d, uint8_t hi) {
   return v;
 }
 
-__attribute__((noinline)) uint8_t adjClamp(uint8_t *p, int8_t d, uint8_t lo, uint8_t hi, uint8_t stp) {
+uint8_t adjClamp(uint8_t *p, int8_t d, uint8_t lo, uint8_t hi, uint8_t stp) {
   int8_t v = (int8_t)*p + d * stp;
   if (v < (int8_t)lo) v = lo;
   else if (v > (int8_t)hi) v = hi;
@@ -2525,9 +2527,7 @@ void startScan(uint8_t scanMode) {
     if (!step) step = 1;
     bool ssb = isSsb();
     uint8_t th = sqlThreshold ? sqlThreshold : (ssb ? DEFAULT_SCAN_RSSI_SSB : DEFAULT_SCAN_RSSI);
-    oled.clear();
-    showStatus();
-    showBatt();  // keep the battery indicator visible during scanning
+    showHome();
     oled.fill(0, 2, 128);
     oled.setCursor(0, 2);
     oled.print(F("SEARCH"));
