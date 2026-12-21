@@ -226,12 +226,13 @@ struct OLED {
     inv = i;
   }
   __attribute__((noinline)) void fill(uint8_t px, uint8_t py, uint8_t w) {
+    uint8_t o = -inv;
     pos(px, py);
     while (w) {
       uint8_t k = w > 31 ? 31 : w;
       Wire.beginTransmission(OLED_ADDR);
       Wire.write(0x40);
-      for (uint8_t i = 0; i < k; i++) Wire.write(0);
+      for (uint8_t i = 0; i < k; i++) Wire.write(o);
       Wire.endTransmission();
       w -= k;
     }
@@ -1420,36 +1421,25 @@ void showRSSI() {
     uint8_t bars = (rssi >> 4) + 1;
     if (bars > 5) bars = 5;
     for (uint8_t i = 0; i < 5; i++) {
-      if (i < bars) {
-        oled.setCursor(44 + i * 7, 3);
-        oled.putBold('I');
-      } else {
-        oled.setCursor(45 + i * 7, 3);
-        oled.print('.');
-      }
+      oled.setCursor(44 + i * 7, 3);
+      oled.print(i < bars ? 'I' : '.');
     }
   } else {
     uint8_t s9 = (currentMode == FM) ? 60 : 34;
-    char s[7];
-    s[0] = 'S';
-    uint8_t len;
     if (rssi <= s9) {
       uint8_t su = 1 + (((uint16_t)rssi * ((currentMode == FM) ? 9 : 17)) >> 6);
       if (su > 9) su = 9;
-      s[1] = '0' + su;
-      len = 2;
+      oled.setCursor(62, 3);
+      oled.print('S');
+      oled.print(su);
     } else {
       uint8_t db = rssi - s9;
       if (db > 99) db = 99;
-      s[1] = '9';
-      s[2] = '+';
-      len = appendUint(&s[3], db) - s;
+      uint8_t len = 4 + (db >= 10);
+      oled.setCursor(74 - len * 6, 3);
+      oled.print(F("S9+"));
+      oled.print(db);
     }
-    s[len] = 0;
-    oled.setCursor(74 - len * 6, 3);
-    oled.print(s);
-
-    // разделитель '+' между S-метром и SNR
     oled.setCursor(74, 3);
     oled.print('+');
   }
@@ -1544,9 +1534,8 @@ uint8_t batteryPercent(uint16_t adc) {
 void showBatt() {
   battAdc = analogRead(A1);  //read the A1 pin value
   battPercent = batteryPercent(battAdc);
-  uint8_t len = 2 + (battPercent >= 10) + (battPercent >= 100);
   oled.fill(104, 3, 24);
-  oled.setCursor(128 - len * 6, 3);
+  oled.setCursor(battPercent >= 100 ? 104 : (battPercent >= 10 ? 110 : 116), 3);
   oled.print(battPercent);
   oled.print('%');  //Display battery percentage
 }
@@ -2023,28 +2012,30 @@ uint8_t stationListTotal(uint8_t count) {
 }
 
 const char stationModeNames[] PROGMEM = "   \0LSB\0USB\0AM \0";
+const char stationActionLabels[] PROGMEM = "SCAN\0SCAN ALL + SAVE\0SCAN PRESETS\0CLEAR ALL\0EXIT";
 
 void drawStationRow(uint8_t y, uint8_t ordinal, uint8_t count, uint8_t total) {
+  if (ordinal < count) {
+    if (!readSavedStation(ordinal)) return;
+    oled.inv = (stInfo.freq == currentFrequency && stInfo.band == bandIdx);
+  } else oled.inv = false;
   oled.fill(0, y, 128);
   oled.setCursor(0, y);
   oled.print(ordinal == stationMenuIdx ? '>' : ' ');
 
   if (ordinal >= count) {
-    const __FlashStringHelper *label = F("SAVE STATION");
     uint8_t base = count + (count < MAX_STATIONS);
-    if (ordinal >= base) {
+    if (ordinal < base) {
+      oled.print(F("SAVE STATION"));
+    } else {
+      const char *p = stationActionLabels;
       uint8_t action = ordinal - base;
-      label = F("SCAN");
-      if (action == 1) label = F("SCAN ALL + SAVE");
-      else if (action == 2) label = F("SCAN PRESETS");
-      else if (action == 3) label = F("CLEAR ALL");
-      else if (action == 4) label = F("EXIT");
+      while (action--)
+        while (pgm_read_byte(p++)) {}
+      oled.print((const __FlashStringHelper *)p);
     }
-    oled.print(label);
     return;
   }
-
-  if (!readSavedStation(ordinal)) return;
 
   char bandName[6];
   getBandName(stInfo.band, bandName);
@@ -2056,6 +2047,7 @@ void drawStationRow(uint8_t y, uint8_t ordinal, uint8_t count, uint8_t total) {
   oled.print(freqTxt);
   oled.print(' ');
   oled.print((const __FlashStringHelper *)(stationModeNames + stInfo.mode * 4));
+  oled.inv = false;
 }
 
 __attribute__((noinline)) void drawStationMenu() {
@@ -2081,11 +2073,11 @@ void enterStationMenu() {
   disableCommand(NULL, false, NULL);
   encoderCount = 0;
   uint8_t count = stationCount();
-  stationMenuIdx = count < MAX_STATIONS ? count : 0;  // default: NEW STATION
+  stationMenuIdx = count < MAX_STATIONS ? count : 0;
   for (uint8_t i = 0; i < count; i++) {
-    if (readSavedStation(i) && stInfo.freq == currentFrequency &&
-        band[stInfo.band].bandType == band[bandIdx].bandType) {
-      stationMenuIdx = i;  // highlight the preset matching the current frequency
+    readSavedStation(i);
+    if (stInfo.freq == currentFrequency && stInfo.band == bandIdx) {
+      stationMenuIdx = i;
       break;
     }
   }
@@ -2093,7 +2085,6 @@ void enterStationMenu() {
   keepStationSelectionVisible();
   stationMenuActive = true;
   stamp(&stationMenuTimer);
-  oled.clear();
   drawStationMenu();
 }
 
@@ -2129,8 +2120,8 @@ void deleteSelectedStation() {
   uint8_t count = stationCount();
   if (stationMenuIdx >= count) return;  // only saved presets can be deleted
   for (uint8_t i = stationMenuIdx; i + 1 < count; i++) {
-    if (readSavedStation(i + 1))
-      writeSavedStation(i, stInfo.band, stInfo.freq, stInfo.mode, stInfo.bfo);
+    readSavedStation(i + 1);
+    writeSavedStation(i, stInfo.band, stInfo.freq, stInfo.mode, stInfo.bfo);
   }
   writeSavedStation(count - 1, 0xFF, 0, 0, 0);  // mark the last slot as empty
   drawStationMenu();
@@ -2181,9 +2172,9 @@ void selectStationPreset(uint8_t idx) {
     return;
   }
   saveAllReceiverInformation();
+  drawStationMenu();
   stamp(&stationMenuTimer);
   rssiPulse();
-  // List contents and selection did not change, so the preset screen remains untouched.
 }
 
 void closeStationMenu() {
@@ -2267,9 +2258,7 @@ void drawMenuRow(uint8_t item, uint8_t y) {
   for (uint8_t k = 0; k < item; k++)
     while (pgm_read_byte(p++)) {}
 
-  char c;
-  while ((c = pgm_read_byte(p++)))
-    oled.print(c);
+  oled.print((const __FlashStringHelper *)p);
   oled.print(' ');
 
   switch (item) {
@@ -2343,7 +2332,6 @@ void openMenu() {
   menuTop = 0;
   stamp(&menuTimer);
   encoderCount = 0;
-  oled.clear();
   drawMenu();
 }
 
@@ -2521,7 +2509,6 @@ void startScan(uint8_t scanMode) {
   applyPendingTune();
   markBack();
   pendingClick = false;
-  if (scanMode == SCAN_SAVE) saveAllReceiverInformation();  // Store app_id before writing presets
   uint16_t start = currentFrequency;
   uint8_t startMode = currentMode;
   int16_t startBfo = currentBFO;
