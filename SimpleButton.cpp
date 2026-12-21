@@ -18,116 +18,69 @@
 //#define BUTTONSTATE_2DEBOUNCE     7
 
 
-SimpleButton::SimpleButton(uint8_t pin)
-{
-  pinMode(pin, INPUT_PULLUP);
-  _PinDebounceState = ((uint16_t)pin << 10);
-}
-
-
 uint8_t SimpleButton::checkEvent(uint8_t (*_event)(uint8_t event, uint8_t pin)) {
-uint8_t ret = 0;
-uint16_t timeNow = millis() & 0x3f0;
-uint16_t state = _PinDebounceState & 0xf;
-uint16_t debounce = _PinDebounceState & 0x3f0;
-uint8_t pin = _PinDebounceState >> 10;
-uint8_t pinState = digitalRead(pin);
-uint16_t elapsed;
-
-  if (timeNow < debounce)
-    timeNow = timeNow + 0x400;
-
-  elapsed = timeNow - debounce;
-  switch(state)
-  {
-    case BUTTONSTATE_IDLE:
-      if (!pinState)
-      {
-        state = BUTTONSTATE_DEBOUNCE;
-        debounce = timeNow;        
-      }
-      break;  
-    case BUTTONSTATE_DEBOUNCE:
-      if (pinState)
-      {
-        state = BUTTONSTATE_IDLE;
-      }
-      else if (elapsed >= BUTTONTIME_PRESSDEBOUNCE)
-      {
-        state = BUTTONSTATE_PRESSED;
-      }
-      break;  
-    case BUTTONSTATE_PRESSED:
-      if (pinState)
-      {
-        debounce = timeNow;
-        state = BUTTONSTATE_SHORTRELEASE;
-      }
-      else if (elapsed >= BUTTONTIME_LONGPRESS1)
-      {
-        ret = BUTTONEVENT_FIRSTLONGPRESS;
-        state = BUTTONSTATE_LONGPRESS;
-        debounce = timeNow;
+  uint16_t now = millis() & 0x3f0;
+  uint16_t deb = _PinDebounceState & 0x3f0;
+  uint8_t state = _PinDebounceState & 0xf;
+  uint8_t pin = _PinDebounceState >> 10;
+  uint8_t pinState = pin < 8 ? (PIND >> pin) & 1 : (pin < 14 ? (PINB >> (pin - 8)) & 1 : PINC & 1);
+  uint8_t ret = 0;
+  if (now < deb) now += 0x400;
+  switch (state) {
+    case 0:  // IDLE
+      if (!pinState) { state = 1; deb = now; }
+      break;
+    case 1:  // DEBOUNCE (PRESSDEBOUNCE = 0)
+      state = pinState ? 0 : 3;
+      break;
+    case 2:  // RELEASE
+      if (pinState) {
+        if (now - deb >= BUTTONTIME_RELEASEDEBOUNCE) state = 0;
+      } else {
+        deb = now;
       }
       break;
-    case BUTTONSTATE_LONGPRESS:
-      if (pinState)
-      {
-        state = BUTTONSTATE_LONGRELEASE;
+    case 3:  // PRESSED
+      if (pinState) {
+        deb = now;
+        state = 6;
+      } else if (now - deb >= BUTTONTIME_LONGPRESS1) {
+        ret = BUTTONEVENT_FIRSTLONGPRESS;
+        state = 4;
+        deb = now;
       }
-      else if (elapsed >= BUTTONTIME_LONGPRESSREPEAT)
-      {
-        debounce = timeNow;
+      break;
+    case 4:  // LONGPRESS
+      if (pinState) {
+        state = 5;
+      } else if (now - deb >= BUTTONTIME_LONGPRESSREPEAT) {
+        deb = now;
         ret = BUTTONEVENT_LONGPRESS;
       }
       break;
-    case BUTTONSTATE_LONGRELEASE:
-      if (pinState)
-      {
+    case 5:  // LONGRELEASE
+      if (pinState) {
         ret = BUTTONEVENT_LONGPRESSDONE;
-        state = BUTTONSTATE_RELEASE;
-        debounce = timeNow;
-      }
-      else
-      {
-        state = BUTTONSTATE_LONGPRESS;
+        state = 2;
+        deb = now;
+      } else {
+        state = 4;
       }
       break;
-    case BUTTONSTATE_SHORTRELEASE:
-      if (pinState)
-      {
+    case 6:  // SHORTRELEASE
+      if (pinState) {
         ret = BUTTONEVENT_SHORTPRESS;
-        state = BUTTONSTATE_RELEASE;
-      }
-      else
-      {
-        state = BUTTONSTATE_PRESSED;
+        state = 2;
+      } else {
+        state = 3;
       }
       break;
-    case BUTTONSTATE_RELEASE:
-      if (pinState)
-      {
-        if (elapsed >= BUTTONTIME_RELEASEDEBOUNCE)//(millis() - (_debounce > (BUTTON_DEBOUNCE)))
-          state = BUTTONSTATE_IDLE;
-      }
-      else 
-      {
-        debounce = timeNow;
-      }
-      break;  
-    default:
-      break;
   }
-  _PinDebounceState = (_PinDebounceState & 0xfc00) | (debounce & 0x3f0) | state;
-  if (ret)
-  {
-    if (_event)
-      ret = _event(ret, pin); 
-  }
-  else
-  {
-    if (state > BUTTONSTATE_RELEASE)
-      ret = BUTTON_PRESSED;
+  _PinDebounceState = (_PinDebounceState & 0xfc00) | (deb & 0x3f0) | state;
+  if (ret) {
+    if (_event) ret = _event(ret, pin);
+  } else if (state > 2) {
+    ret = BUTTON_PRESSED;
   }
   return ret;
 }

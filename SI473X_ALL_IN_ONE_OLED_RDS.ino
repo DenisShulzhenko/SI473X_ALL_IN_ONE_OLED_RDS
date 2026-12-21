@@ -166,11 +166,6 @@ const uint8_t oledFont[] PROGMEM = {
   0x40, 0x40, 0x40, 0x40, 0x40   // 95
 };
 
-const uint8_t oledSpread[16] PROGMEM = {
-  0x00, 0x03, 0x0C, 0x0F, 0x30, 0x33, 0x3C, 0x3F,
-  0xC0, 0xC3, 0xCC, 0xCF, 0xF0, 0xF3, 0xFC, 0xFF
-};
-
 // Band scale geometry: horizontal line on page 1 (rows 8..15),
 // between the SM indicator (x=0..23) and the step indicator (x=98..127).
 #define SCALE_X0 26
@@ -182,7 +177,7 @@ const uint8_t oledSpread[16] PROGMEM = {
 
 struct OLED {
   uint8_t x, y;
-  bool big, inv, tight;
+  bool inv;
 
   __attribute__((noinline)) void cmd(uint8_t c) {
     Wire.beginTransmission(OLED_ADDR);
@@ -226,14 +221,9 @@ struct OLED {
     x = cx;
     y = cy;
   }
-  __attribute__((noinline)) void setFont(uint8_t f) {
-    big = f;
-  }
+  __attribute__((noinline)) void setFont(uint8_t) {}
   __attribute__((noinline)) void invertOutput(bool i) {
     inv = i;
-  }
-  __attribute__((noinline)) void setTight(bool t) {
-    tight = t;
   }
   __attribute__((noinline)) void fill(uint8_t px, uint8_t py, uint8_t w) {
     pos(px, py);
@@ -270,7 +260,6 @@ struct OLED {
   }
   __attribute__((noinline)) void clearRange(uint8_t cx, uint8_t w) {
     fill(cx, y, w);
-    if (big) fill(cx, y + 1, w);
   }
   __attribute__((noinline)) void clearToEOL() {
     clearRange(x, 128 - x);
@@ -278,34 +267,21 @@ struct OLED {
   __attribute__((noinline)) void put(uint8_t c) {
     if (c >= 'a' && c <= 'z') c -= 32;
     if (c < 32 || c > 95) c = ' ';
-    uint8_t drawW = big ? 12 : 6;
-    if (x + drawW > 128) return;
-    uint8_t w = big ? (tight ? 10 : 12) : 6;
+    if (x + 6 > 128) return;
     const uint8_t *g = oledFont + (uint16_t)(c - 32) * 5;
-    uint8_t pages = big ? 2 : 1;
     uint8_t o = inv ? 0xFF : 0x00;
-    for (uint8_t p = 0; p < pages; p++) {
-      pos(x, y + p);
-      Wire.beginTransmission(OLED_ADDR);
-      Wire.write(0x40);
-      for (uint8_t k = 0; k < 5; k++) {
-        uint8_t b = pgm_read_byte(g + k);
-        if (big) b = pgm_read_byte(&oledSpread[p ? (b >> 4) : (b & 15)]);
-        b ^= o;
-        Wire.write(b);
-        if (big) Wire.write(b);
-      }
-      Wire.write(o);
-      if (big) Wire.write(o);
-      Wire.endTransmission();
-    }
-    x += w;
+    pos(x, y);
+    Wire.beginTransmission(OLED_ADDR);
+    Wire.write(0x40);
+    for (uint8_t k = 0; k < 5; k++)
+      Wire.write(pgm_read_byte(g + k) ^ o);
+    Wire.write(o);
+    Wire.endTransmission();
+    x += 6;
   }
   // Faux-bold single-line glyph: 5 source columns horizontally dilated
   // to 6 columns (2 px wide strokes), followed by 2 spacing columns.
   __attribute__((noinline)) void putBold(uint8_t c) {
-    if (c >= 'a' && c <= 'z') c -= 32;
-    if (c < 32 || c > 95) c = ' ';
     if (x + 8 > 128) return;
     const uint8_t *g = oledFont + (uint16_t)(c - 32) * 5;
     pos(x, y);
@@ -400,14 +376,26 @@ const uint16_t cmd_0x15_size = sizeof cmd_0x15;          // Array of lines where
 #define STORE_TIME 10000  // Time of inactivity to make the current receiver status writable (10s / 10000 milliseconds).
 #define TUNE_DELAY 100    // Time of encoder inactivity (ms) before the accumulated frequency is sent to the SI473x.
 
-// Saved radio stations (presets)
-#define STATIONS_PER_BAND 6            // 6 stations per band (menu grid 3 x 2)
+// Saved radio stations (global presets, common list for all bands)
+#define MAX_STATIONS 128               // Global preset capacity (see EEPROM layout note)
+#define STATION_MENU_ROWS 4            // Visible rows in the scrolling preset list (same as settings)
 #define STATION_MENU_TIMEOUT 4000      // Menu closes after 4 s of inactivity
-#define STATION_RECORD_SIZE 5          // Saved station record: freq(2) + mode(1) + BFO(2)
-#define EMPTY_STATION 0xFFFF           // Empty preset marker
-const int stationEepromAddress = 256;  // EEPROM area for saved stations (after receiver status data; 24 bands x 6 x 5 = 720 bytes)
-
-const uint8_t app_id = 45;  // Useful to check the EEPROM content before processing useful data
+#define STATION_RECORD_SIZE 5          // Packed record: band+mode(1) + freq(2) + BFO(2)
+#define SCAN_BAND 0
+#define SCAN_SAVE 1
+#define SCAN_PRESET 2
+const int stationEepromAddress = 256;
+const int stationEepromEnd = stationEepromAddress + MAX_STATIONS * STATION_RECORD_SIZE;  // 256 + 128 * 5 = 896
+/*
+   EEPROM layout (ATmega328P / Arduino Nano, 1024 bytes):
+     0..255    receiver settings: SavedState (209 bytes) + 47 bytes reserved
+     256..895  global presets: 128 * 5 bytes = 640 bytes
+     896..1023 128 bytes reserved for future settings/features
+   A 5-byte packed record gives a theoretical maximum of (1024 - 256) / 5 = 153
+   presets, but MAX_STATIONS is limited to 128 to keep 128 bytes free for
+   further improvements without touching existing settings.
+*/
+const uint8_t app_id = 46;  // Useful to check the EEPROM content before processing useful data
 const int eeprom_address = 0;
 unsigned long storeTime = 0;
 bool eepromValid = false;  // True when EEPROM already holds valid data for this app_id
@@ -423,23 +411,21 @@ bool eepromValid = false;  // True when EEPROM already holds valid data for this
 #define PRESET_SCAN_DWELL_MS 5000UL
 
 #define DEFAULT_SCAN_RSSI 20
-#define DEFAULT_SCAN_RSSI_SSB 50
+#define DEFAULT_SCAN_RSSI_SSB 20
 #define DEFAULT_SCAN_SNR 15
 #define DEFAULT_SCAN_SNR_SSB 15
 
 #define MENU_SQL 0
-#define MENU_SCAN 1
-#define MENU_PSCAN 2
-#define MENU_SLEEP 3
-#define MENU_BRIGHT 4
-#define MENU_DIM 5
-#define MENU_AVC 6
-#define MENU_FM 7
-#define MENU_METER 8
-#define MENU_BAT 9
-#define MENU_LOCK 10
-#define MENU_EXIT 11
-#define MENU_COUNT 12
+#define MENU_SLEEP 1
+#define MENU_BRIGHT 2
+#define MENU_DIM 3
+#define MENU_AVC 4
+#define MENU_FM 5
+#define MENU_METER 6
+#define MENU_BAT 7
+#define MENU_LOCK 8
+#define MENU_EXIT 9
+#define MENU_COUNT 10
 
 const uint8_t sleepMinutesTab[] = { 0, 15, 30, 45, 60, 90, 120 };
 const uint32_t sleepMsTab[] = { 0, 900000UL, 1800000UL, 2700000UL, 3600000UL, 5400000UL, 7200000UL };
@@ -535,7 +521,6 @@ unsigned long elapsedBatt = 0;
 const unsigned long VOLUME_DISPLAY_TIME = 1500;
 unsigned long volumeDisplayStarted = 0;
 bool volumeDisplayActive = false;
-bool overlayShowsMessage = false;
 
 // Encoder control variables
 volatile int encoderCount = 0;
@@ -543,6 +528,7 @@ volatile int encoderCount = 0;
 // Saved stations menu state
 bool stationMenuActive = false;
 uint8_t stationMenuIdx = 0;
+uint8_t stationMenuTop = 0;
 unsigned long stationMenuTimer = 0;
 
 // Some variables to check the SI4735 status
@@ -701,9 +687,13 @@ void setup() {
   return;
 #endif
 #endif
-  // Encoder pins
-  pinMode(ENCODER_PIN_A, INPUT_PULLUP);
-  pinMode(ENCODER_PIN_B, INPUT_PULLUP);
+  // D2..D7 (encoder + buttons 4..7), D8..D11 (buttons 8..11), A0 (encoder button)
+  DDRD &= ~0xFC;
+  PORTD |= 0xFC;
+  DDRB &= ~0x0F;
+  PORTB |= 0x0F;
+  DDRC &= ~0x01;
+  PORTC |= 0x01;
 
   oled.begin();
   oled.clear();
@@ -726,12 +716,11 @@ void setup() {
   // end Splash
 
   // If you want to reset the eeprom, keep the VOLUME_UP button pressed during statup
-  if (digitalRead(ENCODER_BUTTON) == LOW) {
+  if (!(PINC & 0x01)) {
     oled.clear();
     EEPROM.write(eeprom_address, 0);
     // Clear saved stations
-    for (int a = stationEepromAddress; a < stationEepromAddress + (lastBand + 1) * STATIONS_PER_BAND * STATION_RECORD_SIZE; a++)
-      EEPROM.update(a, 0xFF);
+    clearAllStations();
     eepromValid = false;
     oled.setCursor(0, 0);
     oled.print(F("EEPROM RESETED"));
@@ -755,12 +744,10 @@ void setup() {
     readAllReceiverInformation();
   } else {
     // Old EEPROM layout: clear saved stations so stale data is not misread
-    for (int a = stationEepromAddress; a < stationEepromAddress + (lastBand + 1) * STATIONS_PER_BAND * STATION_RECORD_SIZE; a++)
-      EEPROM.update(a, 0xFF);
+    clearAllStations();
   }
   brightVal = 24 + brightnessIdx * 33;
   oled.setContrast(brightVal);
-  si4735.setAvcAmMaxGain(avcIdx);  // Sets the maximum gain for automatic volume control on AM/SSB mode (between 12 and 90dB)
 
   // Set up the radio for the current band (see index table variable bandIdx )
   useBand();
@@ -772,7 +759,6 @@ void setup() {
   showStatus();
   if (isMuted) {
     volumeDisplayActive = true;
-    overlayShowsMessage = false;
   }
   showBatt();
   checkLowBattery();
@@ -893,34 +879,26 @@ uint8_t buttonEvent(uint8_t event, uint8_t pin) {
 #define buttonEvent NULL
 #endif
 
+__attribute__((noinline)) bool repeatEvent(uint8_t event, uint8_t &count, uint8_t delay) {
+  if (!BUTTONEVENT_ISLONGPRESS(event) || BUTTONEVENT_LONGPRESSDONE == event) return false;
+  if (BUTTONEVENT_FIRSTLONGPRESS == event) count = 0;
+  if (count) {
+    if (++count >= delay) count = 0;
+    return false;
+  }
+  if (delay > 1) count = 1;
+  return true;
+}
+
 //Handle Longpress of VolumeUp/VolumeDn (shortpress is handled in loop())
 uint8_t volumeEvent(uint8_t event, uint8_t pin) {
 #ifdef DEBUG
   buttonEvent(event, pin);
 #endif
   inputActivity();
-#if (0 != VOLUME_DELAY)
-#if (VOLUME_DELAY > 1)
   static uint8_t count;
-  if (BUTTONEVENT_FIRSTLONGPRESS == event) {
-    count = 0;
-  }
-#endif
-  if (BUTTONEVENT_ISLONGPRESS(event))        // longpress-Event?
-    if (BUTTONEVENT_LONGPRESSDONE != event)  // but not the final release of button?
-    {
-#if (VOLUME_DELAY > 1)
-      if (count++ == 0)
-#endif
-        doVolume(VOLUME_BUTTON == pin ? 1 : -1);
-#if (VOLUME_DELAY > 1)
-      count = count % VOLUME_DELAY;
-#endif
-    }
-#else
-  if (BUTTONEVENT_FIRSTLONGPRESS == event)
-    event = BUTTONEVENT_SHORTPRESS;
-#endif
+  if (repeatEvent(event, count, VOLUME_DELAY))
+    doVolume(VOLUME_BUTTON == pin ? 1 : -1);
   return event;
 }
 
@@ -940,44 +918,32 @@ uint8_t bandwidthEvent(uint8_t event, uint8_t pin) {
   buttonEvent(event, pin);
 #endif
   inputActivity();
-#if (0 != BANDWIDTH_DELAY)
-  if (BUTTONEVENT_ISLONGPRESS(event)) {
-    static uint8_t direction = 1;
-    if (BUTTONEVENT_ISDONE(event))
-      direction = 1 - direction;
-    else {
-      static uint8_t count;
-      static uint8_t *bwFlag;
-      static uint8_t bwMax;
-      if (BUTTONEVENT_FIRSTLONGPRESS == event) {
-        count = 0;
-        if ((AM == currentMode) || (LW == currentMode)) {
-          bwFlag = (unsigned char *)&bwIdxAM;
-          bwMax = 6;
-        } else if (FM == currentMode) {
-          bwFlag = (unsigned char *)&bwIdxFM;
-          bwMax = 4;
-        } else {
-          bwFlag = (unsigned char *)&bwIdxSSB;
-          bwMax = 5;
-        }
-        if (0 == *bwFlag)
-          direction = 1;
-        else if (*bwFlag == bwMax)
-          direction = 0;
-      }
-      if (0 == count) {
-        if (((direction == 0) && (*bwFlag > 0)) || ((1 == direction) && (*bwFlag < bwMax))) {
-          doBandwidth(direction);
-        }
-      }
-      count = (count + 1) % BANDWIDTH_DELAY;
+  static uint8_t direction = 1;
+  static uint8_t count;
+  static uint8_t *bwFlag;
+  static uint8_t bwMax;
+  if (BUTTONEVENT_LONGPRESSDONE == event) {
+    direction = 1 - direction;
+  } else if (BUTTONEVENT_FIRSTLONGPRESS == event) {
+    if ((AM == currentMode) || (LW == currentMode)) {
+      bwFlag = (unsigned char *)&bwIdxAM;
+      bwMax = 6;
+    } else if (FM == currentMode) {
+      bwFlag = (unsigned char *)&bwIdxFM;
+      bwMax = 4;
+    } else {
+      bwFlag = (unsigned char *)&bwIdxSSB;
+      bwMax = 5;
     }
+    if (0 == *bwFlag)
+      direction = 1;
+    else if (*bwFlag == bwMax)
+      direction = 0;
   }
-#else
-  if (BUTTONEVENT_FIRSTLONGPRESS == event)
-    event = BUTTONEVENT_SHORTPRESS;
-#endif
+  if (repeatEvent(event, count, BANDWIDTH_DELAY)) {
+    if (((direction == 0) && (*bwFlag > 0)) || ((1 == direction) && (*bwFlag < bwMax)))
+      doBandwidth(direction);
+  }
   return event;
 }
 
@@ -986,31 +952,22 @@ uint8_t stepEvent(uint8_t event, uint8_t pin) {
   buttonEvent(event, pin);
 #endif
   inputActivity();
-#if (0 != STEP_DELAY)
-  if (FM != currentMode)
-    if (BUTTONEVENT_ISLONGPRESS(event)) {
-      static uint8_t direction = 1;
-      static uint8_t count;
-      if (BUTTONEVENT_LONGPRESSDONE == event)
-        direction = 1 - direction;
-      else {
-        if (BUTTONEVENT_FIRSTLONGPRESS == event) {
-          count = 0;
-          if (0 == idxStep)
-            direction = 1;
-          else if (lastStep == idxStep)
-            direction = 0;
-        }
-        if (0 == count++)
-          if (!bfoStepActive() && (idxStep != (direction ? lastStep : 0)))
-            doStep(direction);
-        count = count % STEP_DELAY;
-      }
+  static uint8_t direction = 1;
+  static uint8_t count;
+  if (FM != currentMode) {
+    if (BUTTONEVENT_LONGPRESSDONE == event) {
+      direction = 1 - direction;
+    } else if (BUTTONEVENT_FIRSTLONGPRESS == event) {
+      if (0 == idxStep)
+        direction = 1;
+      else if (lastStep == idxStep)
+        direction = 0;
     }
-#else
-  if (BUTTONEVENT_FIRSTLONGPRESS == event)
-    event = BUTTONEVENT_SHORTPRESS;
-#endif
+    if (repeatEvent(event, count, STEP_DELAY)) {
+      if (!bfoStepActive() && (idxStep != (direction ? lastStep : 0)))
+        doStep(direction);
+    }
+  }
   return event;
 }
 
@@ -1019,31 +976,22 @@ uint8_t agcEvent(uint8_t event, uint8_t pin) {
   buttonEvent(event, pin);
 #endif
   inputActivity();
-#if (0 != AGC_DELAY)
-  if (FM != currentMode)
-    if (BUTTONEVENT_ISLONGPRESS(event)) {
-      static uint8_t direction = 1;
-      static uint8_t count;
-      if (BUTTONEVENT_LONGPRESSDONE == event)
-        direction = 1 - direction;
-      else {
-        if (BUTTONEVENT_FIRSTLONGPRESS == event) {
-          count = 0;
-          if (0 == agcIdx)
-            direction = 1;
-          else if (37 == agcIdx)
-            direction = 0;
-        }
-        if (0 == count++)
-          if ((!direction && agcIdx) || (direction && (agcIdx < 37)))
-            doAttenuation(direction);
-        count = count % AGC_DELAY;
-      }
+  static uint8_t direction = 1;
+  static uint8_t count;
+  if (FM != currentMode) {
+    if (BUTTONEVENT_LONGPRESSDONE == event) {
+      direction = 1 - direction;
+    } else if (BUTTONEVENT_FIRSTLONGPRESS == event) {
+      if (0 == agcIdx)
+        direction = 1;
+      else if (37 == agcIdx)
+        direction = 0;
     }
-#else
-  if (BUTTONEVENT_FIRSTLONGPRESS == event)
-    event = BUTTONEVENT_SHORTPRESS;
-#endif
+    if (repeatEvent(event, count, AGC_DELAY)) {
+      if ((!direction && agcIdx) || (direction && (agcIdx < 37)))
+        doAttenuation(direction);
+    }
+  }
   return event;
 }
 
@@ -1055,28 +1003,16 @@ uint8_t bandEvent(uint8_t event, uint8_t pin) {
   buttonEvent(event, pin);
 #endif
   inputActivity();
-#if (0 != BAND_DELAY)
   static uint8_t count;
-  if (BUTTONEVENT_ISLONGPRESS(event))  // longpress-Event?
-    if (BUTTONEVENT_LONGPRESSDONE != event) {
-      if (BUTTONEVENT_FIRSTLONGPRESS == event) {
-        count = 0;
-      }
-      if (count++ == 0) {
-        if (BAND_BUTTON == pin) {
-          if (bandIdx < lastBand)
-            bandUp();
-        } else {
-          if (bandIdx)
-            bandDown();
-        }
-      }
-      count = count % BAND_DELAY;
+  if (repeatEvent(event, count, BAND_DELAY)) {
+    if (BAND_BUTTON == pin) {
+      if (bandIdx < lastBand)
+        bandUp();
+    } else {
+      if (bandIdx)
+        bandDown();
     }
-#else
-  if (BUTTONEVENT_FIRSTLONGPRESS == event)
-    event = BUTTONEVENT_SHORTPRESS;
-#endif
+  }
   return event;
 }
 
@@ -1100,45 +1036,68 @@ void rotaryEncoder() {  // rotary encoder events
 }
 
 /*
-   Saved stations (presets) helpers.
-   Each band has STATIONS_PER_BAND slots stored in EEPROM.
-   A slot stores frequency, reception mode (AM/LSB/USB/FM) and BFO.
-   An empty slot is marked as EMPTY_STATION.
+   Global saved stations (presets) helpers.
+   All bands share one preset list. Every slot stores the band index,
+   reception mode (AM/LSB/USB/FM), frequency and BFO.
+   Packed record (5 bytes):
+     +0: band index (bits 0..4) | mode (bits 5..6)
+     +1..+2: frequency (big endian)
+     +3..+4: BFO (big endian int16)
+   An empty slot has no valid band/frequency.
 */
-__attribute__((noinline)) int stationEepromAddr(uint8_t bandIndex, uint8_t slot) {
-  return stationEepromAddress + ((uint16_t)bandIndex * STATIONS_PER_BAND + slot) * STATION_RECORD_SIZE;
+struct StationInfo {
+  uint16_t freq;
+  int16_t bfo;
+  uint8_t band;
+  uint8_t mode;
+} stInfo;
+
+void clearAllStations() {
+  for (int a = stationEepromAddress; a < stationEepromEnd; a++)
+    eeprom_update_byte((uint8_t *)a, 0xFF);
 }
 
-bool readSavedStationData(uint8_t bandIndex, uint8_t slot, uint16_t *freq, uint8_t *mode, int16_t *bfo) {
-  if (!eepromValid) return false;
-  int addr = stationEepromAddr(bandIndex, slot);
-  uint16_t f = ((uint16_t)EEPROM.read(addr) << 8) | EEPROM.read(addr + 1);
-  if (f == 0 || f == EMPTY_STATION) return false;
-  if (f < band[bandIndex].minimumFreq || f > band[bandIndex].maximumFreq) return false;
-  uint8_t m = EEPROM.read(addr + 2);
-  if (band[bandIndex].bandType == FM_BAND_TYPE)
+bool readSavedStation(uint8_t slot) {
+  int addr = stationEepromAddress + (uint16_t)slot * STATION_RECORD_SIZE;
+  uint8_t meta = eeprom_read_byte((uint8_t *)addr);
+  uint8_t b = meta & 0x1F;
+  uint16_t f = ((uint16_t)eeprom_read_byte((uint8_t *)(addr + 1)) << 8) | eeprom_read_byte((uint8_t *)(addr + 2));
+  if (b > lastBand || f < band[b].minimumFreq || f > band[b].maximumFreq) return false;
+  uint8_t m = (meta >> 5) & 3;
+  if (band[b].bandType == FM_BAND_TYPE)
     m = FM;
-  else if (m != LSB && m != USB)
+  else if (m < LSB)
     m = AM;
-  *freq = f;
-  if (mode) *mode = m;
-  if (bfo)
-    *bfo = (int16_t)(((uint16_t)EEPROM.read(addr + 3) << 8) | EEPROM.read(addr + 4));
+  stInfo.band = b;
+  stInfo.freq = f;
+  stInfo.mode = m;
+  stInfo.bfo = (int16_t)(((uint16_t)eeprom_read_byte((uint8_t *)(addr + 3)) << 8) | eeprom_read_byte((uint8_t *)(addr + 4)));
   return true;
 }
 
-uint16_t readSavedStation(uint8_t bandIndex, uint8_t slot) {
-  uint16_t freq;
-  return readSavedStationData(bandIndex, slot, &freq, NULL, NULL) ? freq : EMPTY_STATION;
+void writeSavedStation(uint8_t slot, uint8_t bandIndex, uint16_t freq, uint8_t mode, int16_t bfo) {
+  int addr = stationEepromAddress + (uint16_t)slot * STATION_RECORD_SIZE;
+  uint8_t rec[5] = {
+    (uint8_t)((bandIndex & 0x1F) | ((mode & 3) << 5)),
+    (uint8_t)(freq >> 8), (uint8_t)freq,
+    (uint8_t)((uint16_t)bfo >> 8), (uint8_t)bfo
+  };
+  eeprom_update_block(rec, (uint8_t *)addr, sizeof(rec));
 }
 
-void writeSavedStation(uint8_t bandIndex, uint8_t slot, uint16_t freq, uint8_t mode, int16_t bfo) {
-  int addr = stationEepromAddr(bandIndex, slot);
-  EEPROM.update(addr, freq >> 8);
-  EEPROM.update(addr + 1, freq & 0xFF);
-  EEPROM.update(addr + 2, mode);
-  EEPROM.update(addr + 3, (uint16_t)bfo >> 8);
-  EEPROM.update(addr + 4, (uint16_t)bfo & 0xFF);
+uint8_t stationCount() {
+  uint8_t n = 0;
+  while (n < MAX_STATIONS && readSavedStation(n)) n++;
+  return n;
+}
+
+bool isStationSaved(uint16_t freq) {
+  uint8_t count = stationCount();
+  for (uint8_t i = 0; i < count; i++) {
+    if (readSavedStation(i) && stInfo.freq == freq && band[stInfo.band].bandType == band[bandIdx].bandType)
+      return true;
+  }
+  return false;
 }
 
 /*
@@ -1209,16 +1168,14 @@ void saveAllReceiverInformation() {
   st.dim = dimIdx;
   st.fm = fmStereoMode;
   st.meter = smeterMode;
-  for (uint8_t i = 0; i < sizeof(st); i++)
-    EEPROM.update(eeprom_address + i, ((uint8_t *)&st)[i]);
+  eeprom_update_block((const uint8_t *)&st, (uint8_t *)eeprom_address, sizeof(st));
 }
 
 /**
    reads the last receiver status from eeprom.
 */
 void readAllReceiverInformation() {
-  for (uint8_t i = 0; i < sizeof(st); i++)
-    ((uint8_t *)&st)[i] = EEPROM.read(eeprom_address + i);
+  eeprom_read_block((void *)&st, (const void *)eeprom_address, sizeof(st));
   eepromValid = true;
 
   volume = st.volume;
@@ -1366,8 +1323,6 @@ void showFrequency() {
   }
 
   // The main frequency is not inverted in BFO mode; the BFO readout is highlighted instead
-  oled.invertOutput(false);
-  oled.setFont(FONT6X8);
   oled.fill(26, 0, clearW);
   oled.setCursor(freqX, 0);
   for (uint8_t i = 0; freqDisplay[i]; i++)
@@ -1394,7 +1349,7 @@ void showFrequencySeek(uint16_t freq) {
 */
 bool checkStopSeeking() {
   // Checks the touch and encoder
-  return (bool)encoderCount || (digitalRead(ENCODER_BUTTON) == LOW);  // returns true if the user rotates the encoder or press the push button
+  return (bool)encoderCount || !(PINC & 0x01);  // returns true if the user rotates the encoder or press the push button
 }
 
 /**
@@ -1468,8 +1423,6 @@ void showRSSI() {
       if (i < bars) {
         oled.setCursor(44 + i * 7, 3);
         oled.putBold('I');
-        oled.x -= 7;
-        oled.putBold('I');
       } else {
         oled.setCursor(45 + i * 7, 3);
         oled.print('.');
@@ -1511,53 +1464,37 @@ void showRSSI() {
     showAttenuation();
 }
 
-void showOverlayText(const char *s, bool isMessage) {
+void showOverlayText(const char *s) {
   // Clear only the frequency/unit line, keeping the band scale, band, AGC/S,
   // SM and step indicators visible.
   uint8_t clearW = (band[bandIdx].bandType == FM_BAND_TYPE) ? 90 : 78;
   oled.fill(26, 0, clearW);
 
   uint8_t len = strlen(s);
-  uint8_t maxLen = clearW / 8;
-  if (len > maxLen) len = maxLen;
   uint8_t textW = len * 8;
-  oled.setFont(FONT6X8);
   oled.invertOutput(false);
   oled.setCursor(26 + (clearW - textW) / 2, 0);
   for (uint8_t i = 0; i < len; i++)
     oled.putBold(s[i]);
-  oled.setFont(FONT6X8);
   stamp(&volumeDisplayStarted);
   volumeDisplayActive = true;
-  overlayShowsMessage = isMessage;
 }
 
 /*
    Shows the volume level on LCD
 */
 void showVolume() {
-  char s[10];
-  uint8_t len;
   if (isMuted) {
-    s[0] = 'M';
-    s[1] = 'U';
-    s[2] = 'T';
-    s[3] = 'E';
-    len = 4;
-  } else {
-    s[0] = 'V';
-    s[1] = 'O';
-    s[2] = 'L';
-    s[3] = ':';
-    char *p = appendUint(&s[4], volume);
-    len = p - s;
+    showOverlayText("MUTE");
+    return;
   }
-  s[len] = 0;
-  showOverlayText(s, false);
+  char s[8] = "VOL:";
+  *appendUint(&s[4], volume) = 0;
+  showOverlayText(s);
 }
 
 void showMessage(const char *s) {
-  showOverlayText(s, true);
+  showOverlayText(s);
 }
 
 /*
@@ -1607,7 +1544,7 @@ uint8_t batteryPercent(uint16_t adc) {
 void showBatt() {
   battAdc = analogRead(A1);  //read the A1 pin value
   battPercent = batteryPercent(battAdc);
-  uint8_t len = (battPercent >= 100) ? 4 : (battPercent >= 10 ? 3 : 2);
+  uint8_t len = 2 + (battPercent >= 10) + (battPercent >= 100);
   oled.fill(104, 3, 24);
   oled.setCursor(128 - len * 6, 3);
   oled.print(battPercent);
@@ -1869,13 +1806,11 @@ void loadSSB() {
   oled.setCursor(0, 2);
   oled.print(F("  Switching to SSB  "));
   // si4735.setI2CFastModeCustom(700000); // It is working. Faster, but I'm not sure if it is safe.
-  si4735.setI2CFastModeCustom(500000);
   si4735.queryLibraryId();  // Is it really necessary here? I will check it.
   si4735.patchPowerUp();
   delay(50);
   si4735.downloadCompressedPatch(ssb_patch_content, size_content, cmd_0x15, cmd_0x15_size);
   si4735.setSSBConfig(bandwidthSSB[bwIdxSSB].idx, 1, 0, 1, 0, 1);
-  si4735.setI2CStandardMode();
   ssbLoaded = true;
   // oled.clear();
   cleanBfoRdsInfo();
@@ -1937,8 +1872,6 @@ void useBand() {
   if (bt == FM_BAND_TYPE) {
     currentMode = FM;
     si4735.setFM(b.minimumFreq, b.maximumFreq, b.currentFreq, stp);
-    si4735.setSeekFmLimits(b.minimumFreq, b.maximumFreq);
-    si4735.setSeekFmSpacing(1);
     bfoOn = ssbLoaded = false;
     si4735.setRdsConfig(3, 3, 3, 3, 3);
     si4735.setFifoCount(1);
@@ -1967,14 +1900,11 @@ void useBand() {
       currentMode = wanted;
       currentBFO = b.lastBfo;
       si4735.setSSB(b.minimumFreq, b.maximumFreq, b.currentFreq, stp, currentMode);
-      si4735.setSSBAutomaticVolumeControl(1);
       si4735.setSsbSoftMuteMaxAttenuation(0);  // Disable Soft Mute for SSB
       si4735.setSSBAudioBandwidth(bandwidthSSB[bwIdxSSB].idx);
       si4735.setSSBSidebandCutoffFilter(bwIdxSSB >= 3);
       si4735.setSSBBfo(currentBFO);
     }
-    si4735.setSeekAmLimits(b.minimumFreq, b.maximumFreq);
-    si4735.setSeekAmSpacing(stp > 10 ? 10 : stp);
     si4735.setAvcAmMaxGain(avcIdx);
   }
   currentFrequency = b.currentFreq;
@@ -2002,7 +1932,6 @@ void doStep(int8_t v) {
 
     si4735.setFrequencyStep(tabStep[idxStep]);
     band[bandIdx].currentStepIdx = idxStep;
-    si4735.setSeekAmSpacing((tabStep[idxStep] > 10) ? 10 : tabStep[idxStep]);  // Max 10kHz for spacing
     showStep();
   }
 }
@@ -2091,83 +2020,170 @@ void doBandwidth(uint8_t v) {
 }
 
 /*
-   Saved stations menu
+   Global saved stations menu (scrolling list, 4 visible rows like settings)
 */
-void formatStationFrequency(uint16_t freq, char *out) {
-  if (freq == EMPTY_STATION) {
-    out[0] = '-';
-    out[1] = '-';
-    out[2] = '-';
-    out[3] = '-';
-    out[4] = '-';
-    out[5] = '\0';
+uint8_t stationListTotal(uint8_t count) {
+  return count + 5 + (count < MAX_STATIONS);
+}
+
+const char stationModeNames[] PROGMEM = "   \0LSB\0USB\0AM \0";
+
+void drawStationRow(uint8_t y, uint8_t ordinal, uint8_t count, uint8_t total) {
+  oled.fill(0, y, 128);
+  oled.setCursor(0, y);
+  oled.print(ordinal == stationMenuIdx ? '>' : ' ');
+
+  if (ordinal >= count) {
+    const __FlashStringHelper *label = F("SAVE STATION");
+    uint8_t base = count + (count < MAX_STATIONS);
+    if (ordinal >= base) {
+      uint8_t action = ordinal - base;
+      label = F("SCAN");
+      if (action == 1) label = F("SCAN ALL + SAVE");
+      else if (action == 2) label = F("SCAN PRESETS");
+      else if (action == 3) label = F("CLEAR ALL");
+      else if (action == 4) label = F("EXIT");
+    }
+    oled.print(label);
     return;
   }
-  if (band[bandIdx].bandType == FM_BAND_TYPE) {
-    // MHz with one decimal, e.g. "105.7" (5 chars fit the big font cell)
-    char tmp[8];
-    convertToChar(freq, tmp, true);
-    for (uint8_t i = 0; i < 5; i++)
-      out[i] = tmp[i];
-    out[5] = '\0';
-  } else {
-    // kHz integer, e.g. "  810" or "19000"
-    convertToChar(freq, out, false);
+
+  if (!readSavedStation(ordinal)) return;
+
+  char bandName[6];
+  getBandName(stInfo.band, bandName);
+  oled.print(bandName);
+  oled.setCursor(36, y);
+
+  char freqTxt[8];
+  convertToChar(stInfo.freq, freqTxt, band[stInfo.band].bandType == FM_BAND_TYPE);
+  oled.print(freqTxt);
+  oled.print(' ');
+  oled.print((const __FlashStringHelper *)(stationModeNames + stInfo.mode * 4));
+}
+
+__attribute__((noinline)) void drawStationMenu() {
+  oled.setFont(FONT6X8);
+  uint8_t count = stationCount();
+  uint8_t total = stationListTotal(count);
+  for (uint8_t r = 0; r < STATION_MENU_ROWS; r++) {
+    uint8_t item = stationMenuTop + r;
+    if (item < total) drawStationRow(r, item, count, total);
+    else oled.fill(0, r, 128);
   }
 }
 
-void drawStationCell(uint8_t idx) {
-  char txt[8];
-  uint8_t col = idx % 3;
-  uint8_t row = idx / 3;
-  formatStationFrequency(readSavedStation(bandIdx, idx), txt);
-  oled.setFont(FONT6X8);
-  oled.setCursor(col * 42 + 6, row * 2);
-  oled.invertOutput(idx == stationMenuIdx);
-  oled.print(txt);
-  oled.invertOutput(false);
-}
-
-void showStationMenu() {
-  oled.clear();
-  for (uint8_t i = 0; i < STATIONS_PER_BAND; i++)
-    drawStationCell(i);
+void keepStationSelectionVisible() {
+  if (stationMenuIdx < stationMenuTop)
+    stationMenuTop = stationMenuIdx;
+  else if (stationMenuIdx >= stationMenuTop + STATION_MENU_ROWS)
+    stationMenuTop = stationMenuIdx - (STATION_MENU_ROWS - 1);
 }
 
 void enterStationMenu() {
   applyPendingTune();
   disableCommand(NULL, false, NULL);
   encoderCount = 0;
-  stationMenuIdx = 0;
+  uint8_t count = stationCount();
+  stationMenuIdx = count < MAX_STATIONS ? count : 0;  // default: NEW STATION
+  for (uint8_t i = 0; i < count; i++) {
+    if (readSavedStation(i) && stInfo.freq == currentFrequency &&
+        band[stInfo.band].bandType == band[bandIdx].bandType) {
+      stationMenuIdx = i;  // highlight the preset matching the current frequency
+      break;
+    }
+  }
+  stationMenuTop = 0;
+  keepStationSelectionVisible();
   stationMenuActive = true;
   stamp(&stationMenuTimer);
-  showStationMenu();
+  oled.clear();
+  drawStationMenu();
+}
+
+void storeCurrentStation(uint8_t slot) {
+  writeSavedStation(slot, bandIdx, currentFrequency, currentMode, isSsb() ? currentBFO : 0);
+  saveAllReceiverInformation();  // Also stores app_id if EEPROM was empty/reset
+  stationMenuIdx = slot;
+  keepStationSelectionVisible();
+  drawStationMenu();
+  stamp(&stationMenuTimer);
 }
 
 void saveCurrentStation() {
-  writeSavedStation(bandIdx, stationMenuIdx, currentFrequency, currentMode, currentBFO);
-  saveAllReceiverInformation();  // Also stores app_id if EEPROM was empty/reset
-  drawStationCell(stationMenuIdx);
+  uint8_t count = stationCount();
+  uint8_t base = count + (count < MAX_STATIONS);
+  if (stationMenuIdx == base + 3) {
+    // CLEAR ALL: long press wipes all saved presets
+    clearAllStations();
+    stationMenuIdx = 0;
+    stationMenuTop = 0;
+    drawStationMenu();
+    stamp(&stationMenuTimer);
+    return;
+  }
+  if (stationMenuIdx >= count) {
+    stamp(&stationMenuTimer);  // NEW STATION / SCAN / SAVE / PRESET / EXIT: long press does nothing
+    return;
+  }
+  storeCurrentStation(stationMenuIdx);  // overwrite selected preset
+}
+
+void deleteSelectedStation() {
+  uint8_t count = stationCount();
+  if (stationMenuIdx >= count) return;  // only saved presets can be deleted
+  if (stationMenuIdx + 1 < count && readSavedStation(count - 1))
+    writeSavedStation(stationMenuIdx, stInfo.band, stInfo.freq, stInfo.mode, stInfo.bfo);
+  writeSavedStation(count - 1, 0xFF, 0, 0, 0);  // mark the last slot as empty
+  drawStationMenu();
   stamp(&stationMenuTimer);
 }
 
+void startScan(uint8_t scanMode);
+
+__attribute__((noinline)) bool tuneToPreset(uint8_t idx) {
+  if (!readSavedStation(idx)) return false;
+  bandIdx = stInfo.band;
+  band[bandIdx].currentFreq = stInfo.freq;
+  band[bandIdx].lastMode = stInfo.mode;
+  band[bandIdx].lastBfo = stInfo.bfo;
+  currentBFO = stInfo.bfo;
+  useBand();
+  return true;
+}
+
 void selectStationPreset(uint8_t idx) {
-  uint16_t freq;
-  uint8_t mode;
-  int16_t bfo;
-  if (!readSavedStationData(bandIdx, idx, &freq, &mode, &bfo)) {
-    stamp(&stationMenuTimer);  // Nothing stored in this cell
+  uint8_t count = stationCount();
+  uint8_t base = count + (count < MAX_STATIONS);
+  if (idx >= base) {
+    uint8_t action = idx - base;
+    if (action < 3) {
+      closeStationMenu();
+      startScan(action);  // SCAN_BAND, SCAN_SAVE, SCAN_PRESET
+      return;
+    }
+    if (action == 3) {
+      // CLEAR ALL: short press does nothing, use long press
+      stamp(&stationMenuTimer);
+      return;
+    }
+    closeStationMenu();  // EXIT
     return;
   }
+  if (idx == count) {
+    // NEW STATION: short press appends the current station
+    storeCurrentStation(count);
+    return;
+  }
+  saveAllReceiverInformation();  // Preserve the old band state before switching
   markBack();
   stationMenuActive = false;
   encoderCount = 0;
-  band[bandIdx].currentFreq = freq;
-  band[bandIdx].lastMode = mode;
-  band[bandIdx].lastBfo = bfo;
-  currentBFO = bfo;
   oled.clear();
-  useBand();
+  if (!tuneToPreset(idx)) {
+    stamp(&stationMenuTimer);
+    return;
+  }
   showBatt();
   saveAllReceiverInformation();
   rssiPulse();
@@ -2218,7 +2234,6 @@ void exitVolumeAdjustment() {
   } else {
     showFrequency();
     volumeDisplayActive = false;
-    overlayShowsMessage = false;
   }
 }
 
@@ -2241,13 +2256,11 @@ void checkLowBattery() {
 
 /* ---------- Settings menu (long press MODE) ---------- */
 
-const char menuLabels[] PROGMEM = "SQL\0SCAN BAND\0SCAN PRESET\0SLEEP\0BRIGHT\0DIM\0AVC\0FM\0METER\0BATTERY\0LOCK\0EXIT";
-const char menuSuffix[] PROGMEM = "\0\0\0m\0s\0\0\0\0\0\0";
+const char menuLabels[] PROGMEM = "SQL\0SLEEP\0BRIGHT\0DIM\0AVC\0FM\0METER\0BATT\0LOCK\0EXIT";
 
 // Рисует одну строку меню в строке y (0..3) с курсором в начале
 void drawMenuRow(uint8_t item, uint8_t y) {
   oled.fill(0, y, 128);  // очистить строку
-  if (item >= MENU_COUNT) return;
 
   oled.setCursor(0, y);  // ВАЖНО: позиционируем курсор по Y
   oled.invertOutput(menuEdit && item == menuIdx);
@@ -2275,33 +2288,25 @@ void drawMenuRow(uint8_t item, uint8_t y) {
         oled.print('%');
         oled.print(' ');
         uint8_t t = batteryTenths();
-        uint8_t whole = 3;
-        if (t >= 40) {
-          whole = 4;
-          t -= 40;
-        } else t = t > 30 ? t - 30 : 0;
-        oled.print(whole);
+        oled.print(t / 10);
         oled.print('.');
-        oled.print(t);
+        oled.print(t % 10);
         oled.print('V');
         break;
       }
     case MENU_LOCK:
       oled.print(keyLocked ? F("ON") : F("OFF"));
       break;
-    case MENU_SCAN:
-    case MENU_PSCAN:
     case MENU_EXIT:
       break;
     default:
       {
-        uint16_t v;
-        char suf = pgm_read_byte(&menuSuffix[item]);
+        uint16_t v = avcIdx;
+        char suf = 0;
         if (item == MENU_SQL) v = sqlThreshold;
-        else if (item == MENU_SLEEP) v = sleepMinutesTab[sleepIdx];
+        else if (item == MENU_SLEEP) { v = sleepMinutesTab[sleepIdx]; suf = 'm'; }
         else if (item == MENU_BRIGHT) v = brightnessIdx + 1;
-        else if (item == MENU_DIM) v = dimTimeoutTab[dimIdx];
-        else v = avcIdx;
+        else if (item == MENU_DIM) { v = dimTimeoutTab[dimIdx]; suf = 's'; }
         if (!v) oled.print(F("OFF"));
         else {
           oled.print(v);
@@ -2405,18 +2410,8 @@ void menuAdjust(int8_t d) {
   drawMenu();
 }
 
-void startScan(bool preset);
-
 void menuActivate() {
   switch (menuIdx) {
-    case MENU_SCAN:
-      closeMenu();
-      startScan(false);
-      return;
-    case MENU_PSCAN:
-      closeMenu();
-      startScan(true);
-      return;
     case MENU_LOCK:
       keyLocked = true;
       closeMenu();
@@ -2473,14 +2468,15 @@ bool anyButtonDown() {
   return !(PINB & 0x0F) || !(PIND & 0xF0) || !(PINC & 0x01);
 }
 
-__attribute__((noinline)) void pollButtons() {
+__attribute__((noinline)) uint8_t pollButtons() {
   btn_Bandwidth.checkEvent(buttonEvent);
   btn_BandUp.checkEvent(buttonEvent);
   btn_BandDn.checkEvent(buttonEvent);
   btn_VolumeUp.checkEvent(buttonEvent);
   btn_VolumeDn.checkEvent(buttonEvent);
-  btn_AGC.checkEvent(buttonEvent);
+  uint8_t agcEv = btn_AGC.checkEvent(buttonEvent);
   btn_Step.checkEvent(buttonEvent);
+  return agcEv;
 }
 
 __attribute__((noinline)) void showHome() {
@@ -2498,18 +2494,12 @@ __attribute__((noinline)) void volumeTimeout() {
     } else {
       showFrequency();  // restore only the frequency/unit area
       volumeDisplayActive = false;
-      overlayShowsMessage = false;
     }
   }
 }
 
 void encoderSingleClick() {
-  if (cmdActive()) {
-    if (cmdVolume)
-      exitVolumeAdjustment();
-    else
-      disableCommand(NULL, false, NULL);
-  } else if (isSsb()) {
+  if (isSsb()) {
     applyPendingTune();
     bfoOn = !bfoOn;
     if (bfoOn)
@@ -2517,7 +2507,7 @@ void encoderSingleClick() {
     showStatus();
     disableCommand(NULL, false, NULL);
   } else if (currentMode == FM || currentMode == AM) {
-    startScan(false);  // программный поиск вместо аппаратного seek
+    startScan(SCAN_BAND);  // программный поиск вместо аппаратного seek
   }
 }
 
@@ -2530,35 +2520,45 @@ void scanFinish() {
   touch();
 }
 
-void startScan(bool preset) {
+void startScan(uint8_t scanMode) {
   applyPendingTune();
   markBack();
   pendingClick = false;
+  if (scanMode == SCAN_SAVE) saveAllReceiverInformation();  // Store app_id before writing presets
   uint16_t start = currentFrequency;
   uint8_t startMode = currentMode;
   int16_t startBfo = currentBFO;
-  bool found = false, stopped = false;
-  if (!preset) {
+  uint8_t startBand = bandIdx;
+  bool found = false, stopped = false, memFull = false;
+  uint8_t saved = 0;
+  bool scanAgc = scanMode != SCAN_PRESET && currentMode != FM;
+  if (scanAgc) si4735.setAutomaticGainControl(0, 0);  // search with AGC enabled
+
+  if (scanMode != SCAN_PRESET) {
+    si4735.setVolume(0);  // keep the scanner silent
     uint16_t minF = band[bandIdx].minimumFreq, maxF = band[bandIdx].maximumFreq;
     uint16_t step = (band[bandIdx].bandType == FM_BAND_TYPE) ? 10 : tabStep[idxStep];
     if (!step) step = 1;
-    uint8_t th = sqlThreshold ? sqlThreshold : (isSsb() ? DEFAULT_SCAN_RSSI_SSB : DEFAULT_SCAN_RSSI);
-    uint8_t snrTh = isSsb() ? DEFAULT_SCAN_SNR_SSB : DEFAULT_SCAN_SNR;
-    si4735.setVolume(0);  // keep the scanner silent
+    bool ssb = isSsb();
+    uint8_t th = sqlThreshold ? sqlThreshold : (ssb ? DEFAULT_SCAN_RSSI_SSB : DEFAULT_SCAN_RSSI);
     oled.clear();
     showStatus();
-    showBatt();
-    oled.fill(0, 2, 128);  // стереть BFO в SSB
+    oled.fill(0, 2, 128);
     oled.setCursor(0, 2);
     oled.print(F("SEARCH"));
     bool wrapped = false;
-    uint16_t f = start;
+    bool first = (scanMode == SCAN_SAVE);
+    uint16_t f = first ? minF : start;
     do {
-      f += step;
-      if (f > maxF) {
-        f = minF;
-        wrapped = true;
+      if (!first) {
+        f += step;
+        if (f > maxF) {
+          if (scanMode == SCAN_SAVE) break;
+          f = minF;
+          wrapped = true;
+        }
       }
+      first = false;
       currentFrequency = f;
       si4735.setFrequency(f);
       showFrequency();
@@ -2570,38 +2570,36 @@ void startScan(bool preset) {
       si4735.getCurrentReceivedSignalQuality();
       rssi = si4735.getCurrentRSSI();
       snr = si4735.getCurrentSNR();
-      if (rssi >= th && snr >= snrTh) {
-        found = true;
-        break;
+      if (rssi >= th && snr >= DEFAULT_SCAN_SNR) {
+        if (scanMode != SCAN_SAVE) {
+          found = true;
+          break;
+        }
+        if (!isStationSaved(f)) {
+          uint8_t count = stationCount();
+          if (count >= MAX_STATIONS) {
+            memFull = true;
+            break;
+          }
+          writeSavedStation(count, bandIdx, f, currentMode, ssb ? currentBFO : 0);
+          saved++;
+        }
       }
-    } while (!(wrapped && f >= start));
+    } while (scanMode == SCAN_SAVE || !(wrapped && f >= start));
   } else {
-    uint8_t n = 0;
-    for (uint8_t i = 0; i < STATIONS_PER_BAND; i++)
-      if (readSavedStation(bandIdx, i) != EMPTY_STATION) n++;
+    uint8_t n = stationCount();
     if (!n) {
-      showMessage("NO PRE");
+      showMessage("NONE");
       return;
     }
-    uint8_t slot = STATIONS_PER_BAND - 1;
-    uint8_t visited = 0;
-    while (visited < n) {
-      uint16_t freq;
-      uint8_t mode;
-      int16_t bfo;
-      do {
-        if (++slot >= STATIONS_PER_BAND) slot = 0;
-      } while (!readSavedStationData(bandIdx, slot, &freq, &mode, &bfo));
-      band[bandIdx].currentFreq = freq;
-      band[bandIdx].lastMode = mode;
-      band[bandIdx].lastBfo = bfo;
-      currentBFO = bfo;
-      useBand();
-      showBatt();
+    for (uint8_t i = 0; i < n && !stopped; i++) {
+      if (!tuneToPreset(i)) continue;
       oled.fill(0, 2, 128);
       oled.setCursor(0, 2);
       oled.print(F("PRESET "));
-      oled.print(slot + 1);
+      oled.print(i + 1);
+      oled.print('/');
+      oled.print(n);
       uint32_t t0 = millis();
       while ((millis() - t0) < PRESET_SCAN_DWELL_MS) {
         if (anyButtonDown() || encoderCount) {
@@ -2610,26 +2608,44 @@ void startScan(bool preset) {
         }
         delay(20);
       }
-      visited++;
-      if (stopped) break;
     }
   }
+
   if (!found && !stopped) {
-    currentFrequency = start;
-    if (preset) {
+    if (scanMode == SCAN_BAND) {
+      currentFrequency = start;
+      si4735.setFrequency(start);
+    } else {
+      bandIdx = startBand;
       band[bandIdx].currentFreq = start;
       band[bandIdx].lastMode = startMode;
       band[bandIdx].lastBfo = startBfo;
       currentBFO = startBfo;
       useBand();
-    } else {
-      si4735.setFrequency(start);
     }
   }
+  if (scanAgc) si4735.setAutomaticGainControl(disableAgc, agcNdx);
   if (found) sqlMuted = false;
   scanFinish();
-  if (found) showMessage("FOUND");
-  else if (!stopped) showMessage(preset ? "SCANEND" : "NO SIG");
+  if (scanMode == SCAN_SAVE) {
+    if (memFull) {
+      showMessage("FULL");
+    } else if (!stopped) {
+      if (saved) {
+        char msg[10];
+        msg[0] = 'S'; msg[1] = 'A'; msg[2] = 'V'; msg[3] = 'E'; msg[4] = 'D'; msg[5] = ' ';
+        *appendUint(&msg[6], saved) = 0;
+        showMessage(msg);
+      } else {
+        showMessage("NONE");
+      }
+    }
+  } else if (scanMode == SCAN_BAND) {
+    if (found) showMessage("FOUND");
+    else if (!stopped) showMessage("NO SIG");
+  } else if (!stopped) {
+    showMessage("DONE");
+  }
 }
 
 /* ---------- Sleep timer ---------- */
@@ -2753,7 +2769,7 @@ void loop() {
   if (menuActive) {
     uint8_t modeEv = btn_Mode.checkEvent(modeEvent);
     pollButtons();
-    if (modeEv == BUTTONEVENT_FIRSTLONGPRESS) {
+    if (modeEv == BUTTONEVENT_SHORTPRESS) {
       closeMenu();
       return;
     }
@@ -2767,29 +2783,34 @@ void loop() {
   // Saved stations menu
   if (stationMenuActive) {
     // Poll and ignore the other buttons while the menu is open
-    pollButtons();
+    uint8_t agcEv = pollButtons();
     btn_Mode.checkEvent(buttonEvent);
+    if (agcEv == BUTTONEVENT_FIRSTLONGPRESS)
+      deleteSelectedStation();
 
     if (encoderButtonEvent == BUTTONEVENT_FIRSTLONGPRESS) {
-      // Long press overwrites the selected slot with the current frequency
+      // Long press overwrites the selected preset (ignored on NEW STATION / CLEAR ALL)
       saveCurrentStation();
     } else if (encoderButtonEvent == BUTTONEVENT_SHORTPRESS) {
-      // Short press selects the station (tunes to it); empty slot is ignored
+      // Short press selects preset, adds NEW STATION or activates CLEAR ALL
       selectStationPreset(stationMenuIdx);
     }
 
     if (stationMenuActive && encoderCount != 0) {
-      // Rotate encoder to move selection around the 3 x 2 grid
-      uint8_t prevIdx = stationMenuIdx;
-      if (encoderCount > 0) {
-        if (++stationMenuIdx >= STATIONS_PER_BAND) stationMenuIdx = 0;
-      } else {
-        if (stationMenuIdx == 0) stationMenuIdx = STATIONS_PER_BAND - 1;
-        else stationMenuIdx--;
+      // Rotate encoder to move through the scrolling preset list
+      uint8_t count = stationCount();
+      uint8_t total = stationListTotal(count);
+      if (total) {
+        if (encoderCount > 0) {
+          if (++stationMenuIdx >= total) stationMenuIdx = 0;
+        } else {
+          if (stationMenuIdx == 0) stationMenuIdx = total - 1;
+          else stationMenuIdx--;
+        }
+        keepStationSelectionVisible();
+        drawStationMenu();
       }
       encoderCount = 0;
-      drawStationCell(prevIdx);
-      drawStationCell(stationMenuIdx);
       stamp(&stationMenuTimer);
     }
 
@@ -2800,10 +2821,10 @@ void loop() {
     return;
   }
 
-  // Long press on the encoder opens the saved stations menu
+  // Long press on the encoder performs the former short-click action (except exiting edit mode)
   if (encoderButtonEvent == BUTTONEVENT_FIRSTLONGPRESS) {
     pendingClick = false;
-    enterStationMenu();
+    if (!cmdActive()) encoderSingleClick();
     delay(10);
     return;
   }
@@ -2893,6 +2914,11 @@ void loop() {
         exitVolumeAdjustment();
       else
         disableCommand(NULL, false, NULL);
+    } else if (bfoOn) {
+      pendingClick = false;
+      applyPendingTune();
+      bfoOn = false;
+      showStatus();
     } else if (pendingClick && (millis() - pendingClickMs) < DOUBLE_CLICK_MS) {
       pendingClick = false;
       goBack();
@@ -2900,7 +2926,7 @@ void loop() {
       pendingClick = true;
       stamp(&pendingClickMs);
     } else {
-      encoderSingleClick();
+      enterStationMenu();
     }
   }
   if (BUTTONEVENT_SHORTPRESS == btn_AGC.checkEvent(agcEvent)) {
@@ -2935,11 +2961,11 @@ void loop() {
     }
   }
   uint8_t modeButtonEvent = btn_Mode.checkEvent(modeEvent);
-  if (modeButtonEvent == BUTTONEVENT_FIRSTLONGPRESS) {
+  if (modeButtonEvent == BUTTONEVENT_SHORTPRESS) {
     openMenu();
     return;
   }
-  if (modeButtonEvent == BUTTONEVENT_SHORTPRESS) {
+  if (modeButtonEvent == BUTTONEVENT_FIRSTLONGPRESS) {
     if (currentMode != FM) {
       if (currentMode == AM) {
         // If you were in AM mode, it is necessary to load SSB patch (every time)
@@ -3023,10 +3049,10 @@ void loop() {
     oled.setContrast(DIM_CONTRAST);
   }
 
-  // Delayed single encoder click (double click = A/B back)
+  // Delayed single encoder click: opens preset list (double click = A/B back)
   if (pendingClick && (millis() - pendingClickMs) >= DOUBLE_CLICK_MS) {
     pendingClick = false;
-    encoderSingleClick();
+    enterStationMenu();
   }
 
   volumeTimeout();

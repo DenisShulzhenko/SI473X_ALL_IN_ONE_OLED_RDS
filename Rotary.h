@@ -17,7 +17,7 @@
 class Rotary
 {
   public:
-    Rotary(char, char);
+    constexpr Rotary(char _pin1, char _pin2) : state(0), pin1(_pin1), pin2(_pin2) {}
     // Process pin(s)
     unsigned char process();
   private:
