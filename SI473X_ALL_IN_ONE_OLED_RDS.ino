@@ -2128,8 +2128,10 @@ void saveCurrentStation() {
 void deleteSelectedStation() {
   uint8_t count = stationCount();
   if (stationMenuIdx >= count) return;  // only saved presets can be deleted
-  if (stationMenuIdx + 1 < count && readSavedStation(count - 1))
-    writeSavedStation(stationMenuIdx, stInfo.band, stInfo.freq, stInfo.mode, stInfo.bfo);
+  for (uint8_t i = stationMenuIdx; i + 1 < count; i++) {
+    if (readSavedStation(i + 1))
+      writeSavedStation(i, stInfo.band, stInfo.freq, stInfo.mode, stInfo.bfo);
+  }
   writeSavedStation(count - 1, 0xFF, 0, 0, 0);  // mark the last slot as empty
   drawStationMenu();
   stamp(&stationMenuTimer);
