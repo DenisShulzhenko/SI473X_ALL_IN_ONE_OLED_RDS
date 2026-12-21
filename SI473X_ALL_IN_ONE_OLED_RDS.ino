@@ -1803,8 +1803,6 @@ void bandDown() {
    SSB mode.
 */
 void loadSSB() {
-  oled.setCursor(0, 2);
-  oled.print(F("  Switching to SSB  "));
   // si4735.setI2CFastModeCustom(700000); // It is working. Faster, but I'm not sure if it is safe.
   si4735.queryLibraryId();  // Is it really necessary here? I will check it.
   si4735.patchPowerUp();
@@ -1812,8 +1810,6 @@ void loadSSB() {
   si4735.downloadCompressedPatch(ssb_patch_content, size_content, cmd_0x15, cmd_0x15_size);
   si4735.setSSBConfig(bandwidthSSB[bwIdxSSB].idx, 1, 0, 1, 0, 1);
   ssbLoaded = true;
-  // oled.clear();
-  cleanBfoRdsInfo();
 }
 
 /*
@@ -1864,7 +1860,7 @@ void applyFmStereo() {
 */
 void useBand() {
   tunePending = false;  // useBand() tunes the SI473x itself
-  cleanBfoRdsInfo();
+  if (!stationMenuActive) cleanBfoRdsInfo();
   Band &b = band[bandIdx];
   uint16_t stp = tabStep[b.currentStepIdx];
   uint8_t bt = b.bandType;
@@ -1911,7 +1907,7 @@ void useBand() {
   idxStep = b.currentStepIdx;
   b.lastMode = currentMode;
   b.lastBfo = currentBFO;
-  showStatus();
+  if (!stationMenuActive) showStatus();
   resetEepromDelay();
 }
 
@@ -2177,16 +2173,15 @@ void selectStationPreset(uint8_t idx) {
   }
   saveAllReceiverInformation();  // Preserve the old band state before switching
   markBack();
-  stationMenuActive = false;
   encoderCount = 0;
-  oled.clear();
   if (!tuneToPreset(idx)) {
     stamp(&stationMenuTimer);
     return;
   }
-  showBatt();
   saveAllReceiverInformation();
+  stamp(&stationMenuTimer);
   rssiPulse();
+  // List contents and selection did not change, so the preset screen remains untouched.
 }
 
 void closeStationMenu() {
