@@ -2527,6 +2527,7 @@ void startScan(uint8_t scanMode) {
     uint8_t th = sqlThreshold ? sqlThreshold : (ssb ? DEFAULT_SCAN_RSSI_SSB : DEFAULT_SCAN_RSSI);
     oled.clear();
     showStatus();
+    showBatt();  // keep the battery indicator visible during scanning
     oled.fill(0, 2, 128);
     oled.setCursor(0, 2);
     oled.print(F("SEARCH"));
